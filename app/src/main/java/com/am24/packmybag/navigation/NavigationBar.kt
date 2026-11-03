@@ -1,0 +1,66 @@
+package com.am24.packmybag.navigation
+
+import androidx.compose.runtime.Composable
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Text
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.navigation.NavDestination
+import androidx.navigation.NavDestination.Companion.hasRoute
+import com.am24.packmybag.R
+
+@Composable
+fun BottomNavigationBar(
+    currentDestination: NavDestination?,
+    onNavigate: (Any) -> Unit
+) {
+    NavigationBar {
+        NavigationBarItem(
+            selected = currentDestination?.hasRoute<Main>() == true,
+            onClick = { onNavigate(Main) },
+            icon = {
+                Icon(
+                    painterResource(R.drawable.ic_home),
+                    contentDescription = null
+                )
+            },
+            label = {
+                Text(
+                    stringResource(R.string.navigation_main)
+                )
+            }
+        )
+        NavigationBarItem(
+            selected = currentDestination?.hasRoute<Assets>() == true,
+            onClick = { onNavigate(Assets) },
+            icon = {
+                Icon(
+                    painterResource(R.drawable.ic_assets),
+                    contentDescription = null
+                )
+            },
+            label = {
+                Text(
+                    stringResource(R.string.navigation_assets)
+                )
+            }
+        )
+        NavigationBarItem(
+            selected = currentDestination?.hasRoute<Portfolio>() == true,
+            onClick = { onNavigate(Portfolio) },
+            icon = {
+                Icon(
+                    painterResource(R.drawable.ic_home), // not correct, but Home for now
+                    contentDescription = null
+                )
+            },
+            label = {
+                Text(
+                    stringResource(R.string.navigation_portfolio)
+                )
+            }
+        )
+    }
+}
