@@ -6,8 +6,16 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import com.am24.packmybag.presentation.AssetsScreen
+import com.am24.packmybag.presentation.AssetsTypeScreen
+import com.am24.packmybag.presentation.SpecificAssetScreen
+import com.am24.packmybag.presentation.ChooseSumToInvestScreen
 import com.am24.packmybag.presentation.MainScreen
+import com.am24.packmybag.presentation.MilestonesScreen
 import com.am24.packmybag.presentation.PortfolioScreen
+import com.am24.packmybag.presentation.ProfileScreen
+import com.am24.packmybag.presentation.RegistrationScreen
+import com.am24.packmybag.presentation.SettingsScreen
+import com.am24.packmybag.presentation.SignInScreen
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -17,7 +25,31 @@ object Main
 object Assets
 
 @Serializable
+object AssetsType
+
+@Serializable
+object SpecificAsset
+
+@Serializable
 object Portfolio
+
+@Serializable
+object Registration
+
+@Serializable
+object SignIn
+
+@Serializable
+object ChooseSumToInvest
+
+@Serializable
+object Milestones
+
+@Serializable
+object Profile
+
+@Serializable
+object Settings
 
 @Composable
 fun AppNavigation(
@@ -30,14 +62,44 @@ fun AppNavigation(
         startDestination = Main,
         modifier = modifier
     ) {
+        composable<Registration> {
+            RegistrationScreen(onNavigateToAssetsScreen = { onNavigate(Assets) })
+        }
+        composable<SignIn> {
+            SignInScreen(onNavigateToAssetsScreen = { onNavigate(Assets) })
+        }
+        composable<ChooseSumToInvest> {
+            ChooseSumToInvestScreen(onNavigateToAssetsScreen = { onNavigate(Assets) })
+        }
         composable<Main> {
             MainScreen(onNavigateToAssetsScreen = { onNavigate(Assets) })
         }
         composable<Assets> {
-            AssetsScreen(onNavigateToMainScreen = { onNavigate(Main) })
+            AssetsScreen(
+                onNavigateToMainScreen = { onNavigate(Main) },
+                onNavigateToAssetsTypeScreen = { onNavigate(AssetsType) }
+            )
+        }
+        composable<AssetsType> {
+            AssetsTypeScreen(
+                onNavigateToAssetsScreen = { onNavigate(Assets) },
+                onNavigateToSpecificAssetScreen = { onNavigate(SpecificAsset) }
+            )
+        }
+        composable<SpecificAsset> {
+            SpecificAssetScreen(onNavigateToAssetsScreen = { onNavigate(Assets) })
         }
         composable<Portfolio> {
             PortfolioScreen(onNavigateToAssetsScreen = { onNavigate(Assets) })
+        }
+        composable<Milestones> {
+            MilestonesScreen(onNavigateToAssetsScreen = { onNavigate(Assets) })
+        }
+        composable<Profile> {
+            ProfileScreen(onNavigateToAssetsScreen = { onNavigate(Assets) })
+        }
+        composable<Settings> {
+            SettingsScreen(onNavigateToAssetsScreen = { onNavigate(Assets) })
         }
     }
 }

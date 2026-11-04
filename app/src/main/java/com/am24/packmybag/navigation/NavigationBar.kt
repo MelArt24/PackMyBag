@@ -62,5 +62,35 @@ fun BottomNavigationBar(
                 )
             }
         )
+        NavigationBarItem(
+            selected = currentDestination?.hasRoute<Milestones>() == true,
+            onClick = { onNavigate(Milestones) },
+            icon = {
+                Icon(
+                    painterResource(R.drawable.ic_home), // not correct, but Home for now
+                    contentDescription = null
+                )
+            },
+            label = {
+                Text(
+                    stringResource(R.string.navigation_milestones)
+                )
+            }
+        )
+        NavigationBarItem(
+            selected = currentDestination?.hasRoute<Profile>() == true,
+            onClick = { onNavigate(Profile) },
+            icon = {
+                Icon(
+                    painterResource(R.drawable.ic_home), // not correct, but Home for now
+                    contentDescription = null
+                )
+            },
+            label = {
+                Text(
+                    stringResource(R.string.navigation_profile)
+                )
+            }
+        )
     }
 }

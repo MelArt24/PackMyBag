@@ -3,4 +3,6 @@
     <string name="navigation_main">Main</string>
     <string name="navigation_assets">Assets</string>
     <string name="navigation_portfolio">Portfolio</string>
+    <string name="navigation_milestones">Milestones</string>
+    <string name="navigation_profile">Profile</string>
 </resources>
