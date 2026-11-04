@@ -98,7 +98,7 @@ fun SignInScreen(
             text = stringResource(R.string.app_name),
             fontFamily = CodaFontFamily,
             fontSize = 22.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = lightBlue
         )
     }
 }
