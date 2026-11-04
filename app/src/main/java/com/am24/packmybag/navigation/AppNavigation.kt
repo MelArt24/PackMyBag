@@ -59,14 +59,22 @@ fun AppNavigation(
 ) {
     NavHost(
         navController = navController,
-        startDestination = Main,
+        startDestination = SignIn,
         modifier = modifier
     ) {
         composable<Registration> {
-            RegistrationScreen(onNavigateToAssetsScreen = { onNavigate(Assets) })
+            RegistrationScreen(onNavigateToSignInScreen = { navController.popBackStack() })
         }
         composable<SignIn> {
-            SignInScreen(onNavigateToAssetsScreen = { onNavigate(Assets) })
+            SignInScreen(
+                onSignIn = {
+                    navController.navigate(Main) {
+                        popUpTo<SignIn> { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
+                onNavigateToRegistrationScreen = { navController.navigate(Registration) }
+            )
         }
         composable<ChooseSumToInvest> {
             ChooseSumToInvestScreen(onNavigateToAssetsScreen = { onNavigate(Assets) })

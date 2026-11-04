@@ -1,26 +1,253 @@
 package com.am24.packmybag.presentation
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.OutlinedSecureTextField
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.am24.packmybag.ui.theme.CodaFontFamily
+import com.am24.packmybag.R
+import com.am24.packmybag.ui.theme.lightBlue
+import androidx.compose.animation.animateColor
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 
 @Composable
 fun SignInScreen(
-    onNavigateToAssetsScreen: () -> Unit,
+    modifier: Modifier = Modifier,
+    onSignIn: () -> Unit,
+    onNavigateToRegistrationScreen: () -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.Center,
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("SignInScreen")
-        Button(onClick = onNavigateToAssetsScreen) {
-            Text("Go to Assets Screen")
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            SignInText()
+            Spacer(modifier = Modifier.height(24.dp))
+            EmailField()
+            Spacer(modifier = Modifier.height(16.dp))
+            PasswordField()
+            Spacer(modifier = Modifier.height(32.dp))
+            SignInButton(onClick = onSignIn)
         }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(R.string.no_account),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            TextButton(onClick = onNavigateToRegistrationScreen) {
+                Text(
+                    text = stringResource(R.string.register),
+                    color = lightBlue
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = stringResource(R.string.app_name),
+            fontFamily = CodaFontFamily,
+            fontSize = 22.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+fun SignInText() {
+    Text(
+        text = "Sign In",
+        fontSize = 32.sp,
+        fontWeight = FontWeight.Normal,
+        fontFamily = CodaFontFamily,
+    )
+}
+
+@Composable
+fun EmailField() {
+    val state = rememberTextFieldState()
+
+    OutlinedTextField(
+        state = state,
+        modifier = Modifier
+            .widthIn(max = 320.dp)
+            .fillMaxWidth(),
+        label = { Text("Email") },
+        shape = RoundedCornerShape(16.dp),
+        textStyle = TextStyle(
+            color = lightBlue,
+            fontWeight = FontWeight.Bold
+        ),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = lightBlue,
+            unfocusedBorderColor = if (state.text.isEmpty()) Color.Gray else lightBlue,
+            focusedLabelColor = lightBlue,
+            cursorColor = lightBlue
+        )
+    )
+}
+
+@Composable
+fun PasswordField() {
+    val state = rememberTextFieldState()
+    var passwordVisible by remember { mutableStateOf(false) }
+    var isFocused by remember { mutableStateOf(false) }
+
+    OutlinedSecureTextField(
+        state = state,
+        modifier = Modifier
+            .widthIn(max = 320.dp)
+            .fillMaxWidth()
+            .onFocusChanged { focusState ->
+                isFocused = focusState.isFocused
+            },
+        label = { Text("Password") },
+        shape = RoundedCornerShape(16.dp),
+        textStyle = TextStyle(
+            color = lightBlue,
+            fontWeight = FontWeight.Bold
+        ),
+        textObfuscationMode = if (passwordVisible) {
+            TextObfuscationMode.Visible
+        } else {
+            TextObfuscationMode.RevealLastTyped
+        },
+        trailingIcon = {
+            IconButton(
+                onClick = {
+                    passwordVisible = !passwordVisible
+                }
+            ) {
+                Icon(
+                    painter = painterResource(
+                        if (passwordVisible) R.drawable.ic_visibility
+                        else R.drawable.ic_visibility_off
+                    ),
+                    contentDescription = stringResource(
+                        if (passwordVisible) R.string.hide_password
+                        else R.string.show_password
+                    ),
+                    tint = if (isFocused) lightBlue else LocalContentColor.current
+                )
+            }
+        },
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = lightBlue,
+            unfocusedBorderColor = if(state.text.isEmpty()) Color.Gray else lightBlue,
+            focusedLabelColor = lightBlue,
+            cursorColor = lightBlue
+        )
+    )
+}
+
+@Composable
+fun SignInButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(16.dp)
+
+    val transition = rememberInfiniteTransition(label = "buttonGradient")
+
+    val startColor by transition.animateColor(
+        initialValue = Color(0xFF102D69),
+        targetValue = lightBlue,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2500),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "startColor"
+    )
+
+    val endColor by transition.animateColor(
+        initialValue = lightBlue,
+        targetValue = Color(0xFF102D69),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2500),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "endColor"
+    )
+
+    Button(
+        onClick = onClick,
+        modifier = modifier
+            .widthIn(max = 320.dp)
+            .fillMaxWidth()
+            .height(56.dp)
+            .shadow(elevation = 6.dp, shape = shape)
+            .background(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        startColor,
+                        Color(0xFF1267C4),
+                        endColor
+                    )
+                ),
+                shape = shape
+            ),
+        shape = shape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color.Transparent,
+            contentColor = Color.White
+        ),
+        elevation = null
+    ) {
+        Text(
+            text = "Sign In",
+            fontFamily = CodaFontFamily,
+            fontWeight = FontWeight.Normal,
+            fontSize = 18.sp
+        )
     }
 }

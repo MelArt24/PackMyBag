@@ -1,5 +1,9 @@
 <resources>
     <string name="app_name">PackMyBag</string>
+    <string name="no_account">Don\'t have an account?</string>
+    <string name="register">Register</string>
+    <string name="show_password">Показати пароль</string>
+    <string name="hide_password">Приховати пароль</string>
     <string name="navigation_main">Main</string>
     <string name="navigation_assets">Assets</string>
     <string name="navigation_portfolio">Portfolio</string>

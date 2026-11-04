@@ -11,7 +11,7 @@ import androidx.compose.ui.Modifier
 
 @Composable
 fun RegistrationScreen(
-    onNavigateToAssetsScreen: () -> Unit,
+    onNavigateToSignInScreen: () -> Unit,
 ) {
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -19,8 +19,8 @@ fun RegistrationScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text("RegistrationScreen")
-        Button(onClick = onNavigateToAssetsScreen) {
-            Text("Go to Assets Screen")
+        Button(onClick = onNavigateToSignInScreen) {
+            Text("Go to Sign In Screen")
         }
     }
 }
