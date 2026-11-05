@@ -63,7 +63,16 @@ fun AppNavigation(
         modifier = modifier
     ) {
         composable<Registration> {
-            RegistrationScreen(onNavigateToSignInScreen = { navController.popBackStack() })
+            RegistrationScreen(
+                onNavigateToSignInScreen = { navController.navigate(SignIn) },
+                modifier = modifier,
+                onSignUp = {
+                    navController.navigate(Main) {
+                        popUpTo<Registration> { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            )
         }
         composable<SignIn> {
             SignInScreen(

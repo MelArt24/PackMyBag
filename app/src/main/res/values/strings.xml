@@ -9,4 +9,6 @@
     <string name="navigation_portfolio">Portfolio</string>
     <string name="navigation_milestones">Milestones</string>
     <string name="navigation_profile">Profile</string>
+    <string name="yes_account">Already have an account?</string>
+    <string name="sign_in">Sign In</string>
 </resources>
