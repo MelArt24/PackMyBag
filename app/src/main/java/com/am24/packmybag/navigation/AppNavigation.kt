@@ -3,6 +3,7 @@ package com.am24.packmybag.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
+import androidx.navigation.toRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import com.am24.packmybag.presentation.AssetsScreen
@@ -25,10 +26,10 @@ object Main
 object Assets
 
 @Serializable
-object AssetsType
+data class AssetsType(val category: String)
 
 @Serializable
-object SpecificAsset
+data class SpecificAsset(val name: String, val symbol: String)
 
 @Serializable
 object Portfolio
@@ -94,17 +95,30 @@ fun AppNavigation(
         }
         composable<Assets> {
             AssetsScreen(
-                onNavigateToAssetsTypeScreen = { onNavigate(AssetsType) }
+                onNavigateToAssetsTypeScreen = { category ->
+                    navController.navigate(AssetsType(category))
+                }
             )
         }
-        composable<AssetsType> {
+        composable<AssetsType> { backStackEntry ->
+            val route = backStackEntry.toRoute<AssetsType>()
             AssetsTypeScreen(
-                onNavigateToAssetsScreen = { onNavigate(Assets) },
-                onNavigateToSpecificAssetScreen = { onNavigate(SpecificAsset) }
+                category = route.category,
+                onNavigateToAssetsScreen = { navController.popBackStack() },
+                onNavigateToSpecificAssetScreen = { name, symbol ->
+                    navController.navigate(SpecificAsset(name, symbol))
+                }
             )
         }
-        composable<SpecificAsset> {
-            SpecificAssetScreen(onNavigateToAssetsScreen = { onNavigate(Assets) })
+        composable<SpecificAsset> { backStackEntry ->
+            val route = backStackEntry.toRoute<SpecificAsset>()
+            SpecificAssetScreen(
+                name = route.name,
+                symbol = route.symbol,
+                onNavigateToAssetsScreen = {
+                    navController.popBackStack<Assets>(inclusive = false)
+                }
+            )
         }
         composable<Portfolio> {
             PortfolioScreen(onNavigateToAssetsScreen = { onNavigate(Assets) })

@@ -38,7 +38,7 @@ import com.am24.packmybag.ui.theme.lightGreen
 @Composable
 fun AssetsScreen(
     modifier: Modifier = Modifier,
-    onNavigateToAssetsTypeScreen: () -> Unit,
+    onNavigateToAssetsTypeScreen: (String) -> Unit,
 ) {
     Column(
         modifier = modifier
@@ -60,7 +60,7 @@ fun AssetsScreen(
         )
         Spacer(modifier = Modifier.height(24.dp))
         AssetsButton(
-            onClick = onNavigateToAssetsTypeScreen,
+            onClick = { onNavigateToAssetsTypeScreen("stocks") },
             assetsName = stringResource(R.string.assets_stocks),
             description = stringResource(R.string.assets_stocks_description),
             iconRes = R.drawable.ic_stocks,
@@ -68,7 +68,7 @@ fun AssetsScreen(
         )
         Spacer(modifier = Modifier.height(16.dp))
         AssetsButton(
-            onClick = onNavigateToAssetsTypeScreen,
+            onClick = { onNavigateToAssetsTypeScreen("currencies") },
             assetsName = stringResource(R.string.assets_currencies),
             description = stringResource(R.string.assets_currencies_description),
             iconRes = R.drawable.ic_currencies,
@@ -76,7 +76,7 @@ fun AssetsScreen(
         )
         Spacer(modifier = Modifier.height(16.dp))
         AssetsButton(
-            onClick = onNavigateToAssetsTypeScreen,
+            onClick = { onNavigateToAssetsTypeScreen("etf") },
             assetsName = stringResource(R.string.assets_etf),
             description = stringResource(R.string.assets_etf_description),
             iconRes = R.drawable.ic_etf,
@@ -84,7 +84,7 @@ fun AssetsScreen(
         )
         Spacer(modifier = Modifier.height(16.dp))
         AssetsButton(
-            onClick = onNavigateToAssetsTypeScreen,
+            onClick = { onNavigateToAssetsTypeScreen("crypto") },
             assetsName = stringResource(R.string.assets_crypto),
             description = stringResource(R.string.assets_crypto_description),
             iconRes = R.drawable.ic_crypto,
@@ -92,7 +92,7 @@ fun AssetsScreen(
         )
         Spacer(modifier = Modifier.height(16.dp))
         AssetsButton(
-            onClick = onNavigateToAssetsTypeScreen,
+            onClick = { onNavigateToAssetsTypeScreen("metals") },
             assetsName = stringResource(R.string.assets_metals),
             description = stringResource(R.string.assets_metals_description),
             iconRes = R.drawable.ic_metals,

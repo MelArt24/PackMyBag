@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 
 @Composable
 fun SpecificAssetScreen(
+    name: String,
+    symbol: String,
     onNavigateToAssetsScreen: () -> Unit,
 ) {
     Column(
@@ -18,7 +20,8 @@ fun SpecificAssetScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("SpecificAssetScreen")
+        Text(name)
+        Text(symbol)
         Button(onClick = onNavigateToAssetsScreen) {
             Text("Go to Assets Screen")
         }
