@@ -14,3 +14,5 @@ val lightGreen = Color(0xFF00FF00)
 val darkGreen = Color(0xFF005403)
 
 val lightBlue = Color(0xFF00dfff)
+val darkBlue = Color(0xFF102D69)
+val middleBlue = Color(0xFF1267C4)

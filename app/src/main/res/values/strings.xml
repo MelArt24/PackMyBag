@@ -1,5 +1,17 @@
 <resources>
     <string name="app_name">PackMyBag</string>
+    <string name="explore_assets">Explore assets</string>
+    <string name="explore_assets_subtitle">Find assets for your portfolio</string>
+    <string name="assets_stocks">Stocks</string>
+    <string name="assets_stocks_description">Explore companies across industries</string>
+    <string name="assets_currencies">Currencies</string>
+    <string name="assets_currencies_description">Explore global currencies</string>
+    <string name="assets_etf">ETF</string>
+    <string name="assets_etf_description">Explore exchange-traded funds</string>
+    <string name="assets_crypto">Cryptocurrency</string>
+    <string name="assets_crypto_description">Explore Bitcoin, Ethereum and more</string>
+    <string name="assets_metals">Precious metals</string>
+    <string name="assets_metals_description">Explore gold, silver and other metals</string>
     <string name="no_account">Don\'t have an account?</string>
     <string name="register">Register</string>
     <string name="show_password">Показати пароль</string>

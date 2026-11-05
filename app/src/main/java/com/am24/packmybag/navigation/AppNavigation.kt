@@ -60,7 +60,7 @@ fun AppNavigation(
     NavHost(
         navController = navController,
         // startDestination = SignIn,
-        startDestination = ChooseSumToInvest,
+        startDestination = Assets,
         modifier = modifier,
     ) {
         composable<Registration> {
@@ -94,7 +94,6 @@ fun AppNavigation(
         }
         composable<Assets> {
             AssetsScreen(
-                onNavigateToMainScreen = { onNavigate(Main) },
                 onNavigateToAssetsTypeScreen = { onNavigate(AssetsType) }
             )
         }
