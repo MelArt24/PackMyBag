@@ -11,4 +11,6 @@ val PurpleGrey40 = Color(0xFF625b71)
 val Pink40 = Color(0xFF7D5260)
 
 val lightGreen = Color(0xFF00FF00)
+val darkGreen = Color(0xFF005403)
+
 val lightBlue = Color(0xFF00dfff)

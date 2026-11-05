@@ -18,7 +18,8 @@ fun PackMyBagApp() {
 
     val showBottomBar = currentDestination != null &&
         !currentDestination.hasRoute<SignIn>() &&
-        !currentDestination.hasRoute<Registration>()
+        !currentDestination.hasRoute<Registration>() &&
+        !currentDestination.hasRoute<ChooseSumToInvest>()
 
     fun navigateTo(route: Any) {
         navController.navigate(route) {
