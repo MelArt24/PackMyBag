@@ -29,7 +29,7 @@ object Assets
 data class AssetsType(val category: String)
 
 @Serializable
-data class SpecificAsset(val name: String, val symbol: String)
+data class SpecificAsset(val name: String, val symbol: String, val category: String)
 
 @Serializable
 object Portfolio
@@ -106,7 +106,7 @@ fun AppNavigation(
                 category = route.category,
                 onNavigateToAssetsScreen = { navController.popBackStack() },
                 onNavigateToSpecificAssetScreen = { name, symbol ->
-                    navController.navigate(SpecificAsset(name, symbol))
+                    navController.navigate(SpecificAsset(name, symbol, route.category))
                 }
             )
         }
@@ -115,9 +115,8 @@ fun AppNavigation(
             SpecificAssetScreen(
                 name = route.name,
                 symbol = route.symbol,
-                onNavigateToAssetsScreen = {
-                    navController.popBackStack<Assets>(inclusive = false)
-                }
+                category = route.category,
+                onNavigateBack = { navController.popBackStack() }
             )
         }
         composable<Portfolio> {

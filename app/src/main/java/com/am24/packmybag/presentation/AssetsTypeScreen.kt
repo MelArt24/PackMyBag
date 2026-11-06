@@ -30,13 +30,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.PaddingValues
 import com.am24.packmybag.R
 import com.am24.packmybag.ui.theme.CodaFontFamily
-import com.am24.packmybag.ui.theme.PackMyBagTheme
 import com.am24.packmybag.ui.theme.lightBlue
 import java.math.BigDecimal
 import java.text.NumberFormat
@@ -213,7 +211,7 @@ private fun AssetPreviewRow(
 }
 
 // Static catalog examples until asset data is supplied by the backend.
-private data class AssetPreview(
+internal data class AssetPreview(
     val name: String,
     val symbol: String,
     // Invented USD prices for the UI preview, stored as whole cents.
@@ -228,6 +226,12 @@ private data class AssetGroup(
 )
 
 private data class AssetCatalog(val titleRes: Int, val groups: List<AssetGroup>)
+
+internal fun findDemoAsset(symbol: String): AssetPreview? = assetCatalogs.values
+    .asSequence()
+    .flatMap { it.groups.asSequence() }
+    .flatMap { it.assets.asSequence() }
+    .firstOrNull { it.symbol == symbol }
 
 private val assetCatalogs = mapOf(
     "stocks" to AssetCatalog(R.string.assets_stocks,
