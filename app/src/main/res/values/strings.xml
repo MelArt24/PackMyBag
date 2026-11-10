@@ -1,5 +1,13 @@
 <resources>
     <string name="app_name">PackMyBag</string>
+    <string name="profile_progress">%1$d%%</string>
+    <string name="profile_total_assets">Total asset value · USD</string>
+    <string name="profile_demo_data">Demo account · Illustrative balances</string>
+    <string name="profile_settings">Settings</string>
+    <string name="profile_exit">Exit</string>
+    <string name="profile_history">Account value history</string>
+    <string name="profile_history_note">Since account activation, including deposits</string>
+    <string name="profile_chart_description">Account value from %1$s to %2$s. Latest value %3$s.</string>
     <string name="achievements_title">Achievements</string>
     <string name="achievements_count">%1$d/%2$d</string>
     <string name="achievement_locked">Locked achievement</string>

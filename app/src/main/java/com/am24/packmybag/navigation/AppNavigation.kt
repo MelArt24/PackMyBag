@@ -61,7 +61,7 @@ fun AppNavigation(
     NavHost(
         navController = navController,
         // startDestination = SignIn,
-        startDestination = Milestones,
+        startDestination = Profile,
         modifier = modifier,
     ) {
         composable<Registration> {
@@ -126,10 +126,18 @@ fun AppNavigation(
             MilestonesScreen()
         }
         composable<Profile> {
-            ProfileScreen(onNavigateToAssetsScreen = { onNavigate(Assets) })
+            ProfileScreen(
+                onNavigateToSettings = { navController.navigate(Settings) },
+                onExit = {
+                    navController.navigate(SignIn) {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            )
         }
         composable<Settings> {
-            SettingsScreen(onNavigateToAssetsScreen = { onNavigate(Assets) })
+            SettingsScreen(onNavigateBack = { navController.popBackStack() })
         }
     }
 }

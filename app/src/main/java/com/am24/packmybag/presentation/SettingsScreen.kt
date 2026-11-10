@@ -11,7 +11,7 @@ import androidx.compose.ui.Modifier
 
 @Composable
 fun SettingsScreen(
-    onNavigateToAssetsScreen: () -> Unit,
+    onNavigateBack: () -> Unit,
 ) {
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -19,8 +19,8 @@ fun SettingsScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text("SettingsScreen")
-        Button(onClick = onNavigateToAssetsScreen) {
-            Text("Go to Assets Screen")
+        Button(onClick = onNavigateBack) {
+            Text("Back")
         }
     }
 }
