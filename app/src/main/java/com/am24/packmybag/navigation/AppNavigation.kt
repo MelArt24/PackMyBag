@@ -61,7 +61,7 @@ fun AppNavigation(
     NavHost(
         navController = navController,
         // startDestination = SignIn,
-        startDestination = Profile,
+        startDestination = Portfolio,
         modifier = modifier,
     ) {
         composable<Registration> {
@@ -120,7 +120,7 @@ fun AppNavigation(
             )
         }
         composable<Portfolio> {
-            PortfolioScreen(onNavigateToAssetsScreen = { onNavigate(Assets) })
+            PortfolioScreen()
         }
         composable<Milestones> {
             MilestonesScreen()
