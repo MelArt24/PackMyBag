@@ -16,3 +16,5 @@ val darkGreen = Color(0xFF005403)
 val lightBlue = Color(0xFF00dfff)
 val darkBlue = Color(0xFF102D69)
 val middleBlue = Color(0xFF1267C4)
+
+val unlockedGrey = Color(0xFF7F8792)

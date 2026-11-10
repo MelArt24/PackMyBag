@@ -1,5 +1,17 @@
 <resources>
     <string name="app_name">PackMyBag</string>
+    <string name="achievements_title">Achievements</string>
+    <string name="achievements_count">%1$d/%2$d</string>
+    <string name="achievement_locked">Locked achievement</string>
+    <string name="achievement_xp">+%1$d xp</string>
+    <string name="achievement_first_profit">First profit</string>
+    <string name="achievement_first_profit_description">Close your first trade in profit.</string>
+    <string name="achievement_diversified">Spread your wings</string>
+    <string name="achievement_diversified_description">Own assets in three sectors.</string>
+    <string name="achievement_currency">New horizons</string>
+    <string name="achievement_currency_description">Buy your first foreign currency.</string>
+    <string name="achievement_gold">Golden touch</string>
+    <string name="achievement_gold_description">Add gold to your portfolio.</string>
     <string name="asset_back">Back</string>
     <string name="asset_details">Asset details</string>
     <string name="demo_asset_details">Demo data · Prices, chart and statistics are illustrative</string>
