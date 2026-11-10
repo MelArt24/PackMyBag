@@ -1,6 +1,9 @@
 ﻿package com.am24.packmybag.presentation
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -22,9 +25,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -52,6 +57,15 @@ fun PortfolioScreen(modifier: Modifier = Modifier) {
         PortfolioAllocation(type, assets.sumOf { it.valueCents })
     }.sortedByDescending { it.valueCents }
     val money = remember { NumberFormat.getCurrencyInstance(Locale.US) }
+    val isPreview = LocalInspectionMode.current
+    val chartReveal = remember { Animatable(if (isPreview) 1f else 0f) }
+
+    LaunchedEffect(Unit) {
+        chartReveal.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 1100, easing = FastOutSlowInEasing)
+        )
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -67,7 +81,8 @@ fun PortfolioScreen(modifier: Modifier = Modifier) {
         }
         item {
             AllocationChart(allocation, totalCents,
-                totalLabel = money.format(BigDecimal.valueOf(totalCents, 2)))
+                totalLabel = money.format(BigDecimal.valueOf(totalCents, 2)),
+                revealProgress = { chartReveal.value })
         }
         item {
             Column(
@@ -132,6 +147,7 @@ private fun AllocationChart(
     allocation: List<PortfolioAllocation>,
     totalCents: Long,
     totalLabel: String,
+    revealProgress: () -> Float,
 ) {
     Box(
         modifier = Modifier
@@ -146,17 +162,21 @@ private fun AllocationChart(
             val diameter = min(size.width, size.height) - strokeWidth
             val origin = Offset((size.width - diameter) / 2, (size.height - diameter) / 2)
             var startAngle = -90f
+            val revealedAngle = 360f * revealProgress()
             allocation.forEach { group ->
                 val sweep = (group.valueCents.toDouble() / totalCents * 360).toFloat()
-                drawArc(
-                    color = group.type.color,
-                    startAngle = startAngle + 1.5f,
-                    sweepAngle = sweep - 3f,
-                    useCenter = false,
-                    topLeft = origin,
-                    size = Size(diameter, diameter),
-                    style = Stroke(strokeWidth)
-                )
+                val visibleSweep = (revealedAngle - (startAngle + 90f) - 1.5f)
+                    .coerceIn(0f, (sweep - 3f).coerceAtLeast(0f))
+                if (visibleSweep > 0f)
+                    drawArc(
+                        color = group.type.color,
+                        startAngle = startAngle + 1.5f,
+                        sweepAngle = visibleSweep,
+                        useCenter = false,
+                        topLeft = origin,
+                        size = Size(diameter, diameter),
+                        style = Stroke(strokeWidth)
+                    )
                 startAngle += sweep
             }
         }
