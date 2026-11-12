@@ -125,7 +125,11 @@ fun AppNavigation(
             )
         }
         composable<Portfolio> {
-            PortfolioScreen()
+            PortfolioScreen(
+                onNavigateToAsset = { name, symbol, category ->
+                    navController.navigate(SpecificAsset(name, symbol, category))
+                }
+            )
         }
         composable<Milestones> {
             MilestonesScreen()

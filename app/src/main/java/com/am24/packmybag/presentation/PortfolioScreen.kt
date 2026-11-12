@@ -6,6 +6,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,7 +51,10 @@ import java.util.Locale
 import kotlin.math.min
 
 @Composable
-fun PortfolioScreen(modifier: Modifier = Modifier) {
+fun PortfolioScreen(
+    modifier: Modifier = Modifier,
+    onNavigateToAsset: (String, String, String) -> Unit,
+) {
     val holdings = demoHoldings.sortedByDescending { it.valueCents }
     val totalCents = holdings.sumOf { it.valueCents }
     val allocation = holdings.groupBy { it.type }.map { (type, assets) ->
@@ -137,7 +141,12 @@ fun PortfolioScreen(modifier: Modifier = Modifier) {
             }
         }
         items(holdings, key = { it.symbol }) { holding ->
-            HoldingRow(holding, totalCents, money.format(BigDecimal.valueOf(holding.valueCents, 2)))
+            HoldingRow(
+                holding,
+                totalCents,
+                money.format(BigDecimal.valueOf(holding.valueCents, 2)),
+                onNavigateToAsset = onNavigateToAsset
+            )
         }
     }
 }
@@ -207,12 +216,19 @@ private fun AllocationChart(
 private fun HoldingRow(
     holding: PortfolioHolding,
     totalCents: Long,
-    valueLabel: String
+    valueLabel: String,
+    onNavigateToAsset: (String, String, String) -> Unit,
 ) {
+    val category = holding.type.detailsCategory
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(Color(0xFF1B1F26), RoundedCornerShape(16.dp))
+            .then(
+                if (category != null) Modifier.clickable {
+                    onNavigateToAsset(holding.name, holding.symbol, category)
+                } else Modifier
+            )
             .padding(horizontal = 16.dp, vertical = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -269,10 +285,14 @@ private fun formatPortfolioShare(valueCents: Long, totalCents: Long): String =
         .apply { maximumFractionDigits = 1 }
         .format(valueCents.toDouble() / totalCents)
 
-internal enum class PortfolioAssetType(@StringRes val labelRes: Int, val color: Color) {
-    STOCKS(R.string.assets_stocks, Color(0xFF64CBE0)),
-    CASH(R.string.portfolio_us_dollars, Color(0xFF87CFA5)),
-    CRYPTO(R.string.assets_crypto, Color(0xFFB39DFF))
+internal enum class PortfolioAssetType(
+    @StringRes val labelRes: Int,
+    val color: Color,
+    val detailsCategory: String?,
+) {
+    STOCKS(R.string.assets_stocks, Color(0xFF64CBE0), "stocks"),
+    CASH(R.string.portfolio_us_dollars, Color(0xFF87CFA5), null),
+    CRYPTO(R.string.assets_crypto, Color(0xFFB39DFF), "crypto")
 }
 
 internal data class PortfolioHolding(
@@ -297,5 +317,5 @@ internal val demoHoldings = listOf(
 @Preview(showBackground = true, backgroundColor = 0xFF121212)
 @Composable
 private fun PortfolioScreenPreview() {
-    PackMyBagTheme { PortfolioScreen() }
+    PackMyBagTheme { PortfolioScreen(onNavigateToAsset = { _, _, _ -> }) }
 }

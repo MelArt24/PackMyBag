@@ -67,7 +67,26 @@ fun SpecificAssetScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val priceCents = requireNotNull(findDemoAsset(symbol)?.priceUsdCents)
+    // temporary was added to remove exception
+    val priceCents = findDemoAsset(symbol)?.priceUsdCents
+    if (priceCents == null || priceCents <= 0) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            TextButton(onClick = onNavigateBack) {
+                Text(stringResource(R.string.asset_back))
+            }
+            Text(
+                name,
+                style = MaterialTheme.typography.titleLarge
+            )
+            Text(stringResource(R.string.asset_data_unavailable))
+        }
+        return
+    }
     var periodIndex by remember(symbol) { mutableIntStateOf(0) }
     val period = AssetPeriod.entries[periodIndex]
     val history = remember(priceCents, period) { demoPriceHistory(priceCents, period) }

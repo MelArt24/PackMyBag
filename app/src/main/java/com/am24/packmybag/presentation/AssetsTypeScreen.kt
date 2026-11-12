@@ -373,7 +373,8 @@ private val assetCatalogs = mapOf(
                 listOf(
                     AssetPreview("Bitcoin", "BTC", 9250050),
                     AssetPreview("Ethereum", "ETH", 325075),
-                    AssetPreview("Solana", "SOL", 18540)
+                    AssetPreview("Solana", "SOL", 18540),
+                    AssetPreview("Dogecoin", "DOGE", 18)
                 ))
         )
     ),
