@@ -269,13 +269,13 @@ private fun formatPortfolioShare(valueCents: Long, totalCents: Long): String =
         .apply { maximumFractionDigits = 1 }
         .format(valueCents.toDouble() / totalCents)
 
-private enum class PortfolioAssetType(@StringRes val labelRes: Int, val color: Color) {
+internal enum class PortfolioAssetType(@StringRes val labelRes: Int, val color: Color) {
     STOCKS(R.string.assets_stocks, Color(0xFF64CBE0)),
     CASH(R.string.portfolio_us_dollars, Color(0xFF87CFA5)),
     CRYPTO(R.string.assets_crypto, Color(0xFFB39DFF))
 }
 
-private data class PortfolioHolding(
+internal data class PortfolioHolding(
     val name: String,
     val symbol: String,
     val type: PortfolioAssetType,
@@ -286,7 +286,7 @@ private data class PortfolioHolding(
 private data class PortfolioAllocation(val type: PortfolioAssetType, val valueCents: Long)
 
 // Position values, not unit prices. Total matches the profile's demo balance ($12,480.50).
-private val demoHoldings = listOf(
+internal val demoHoldings = listOf(
     PortfolioHolding("NVIDIA", "NVDA", PortfolioAssetType.STOCKS, 499220, 3.2),
     PortfolioHolding("US Dollar", "USD", PortfolioAssetType.CASH, 374415, 0.0),
     PortfolioHolding("Bitcoin", "BTC", PortfolioAssetType.CRYPTO, 187208, -1.4),

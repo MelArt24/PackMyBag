@@ -1,5 +1,17 @@
 <resources>
     <string name="app_name">PackMyBag</string>
+    <string name="home_greeting">Welcome back</string>
+    <string name="home_demo_balance">Demo portfolio · Values in USD</string>
+    <string name="home_assets_today">Your assets today</string>
+    <string name="home_see_all">See all</string>
+    <string name="home_news_title">News for your portfolio</string>
+    <string name="home_close">Close</string>
+    <string name="home_news_nvidia">What to watch in a chipmaker’s earnings report</string>
+    <string name="home_news_nvidia_body">Demo article for NVIDIA holders. A future news feed could cover earnings, demand and business outlook. This is placeholder editorial content, not a real report.</string>
+    <string name="home_news_bitcoin">Understanding the forces behind Bitcoin price swings</string>
+    <string name="home_news_bitcoin_body">Demo article for Bitcoin holders. A future news feed could cover liquidity, network developments and market activity. This is placeholder content, not a current market update.</string>
+    <string name="home_news_apple">Beyond the headline: reading a company update</string>
+    <string name="home_news_apple_body">Demo article for Apple holders. A future news feed could link to company announcements and reporting. This example demonstrates the article view and does not describe an actual announcement.</string>
     <string name="portfolio_title">Portfolio</string>
     <string name="portfolio_total">Total value</string>
     <string name="portfolio_holdings">Your holdings</string>
