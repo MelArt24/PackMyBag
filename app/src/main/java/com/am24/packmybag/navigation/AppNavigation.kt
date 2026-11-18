@@ -60,8 +60,7 @@ fun AppNavigation(
 ) {
     NavHost(
         navController = navController,
-        // startDestination = SignIn,
-        startDestination = Main,
+        startDestination = SignIn,
         modifier = modifier,
     ) {
         composable<Registration> {

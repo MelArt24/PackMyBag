@@ -12,9 +12,14 @@ val Pink40 = Color(0xFF7D5260)
 
 val lightGreen = Color(0xFF00FF00)
 val darkGreen = Color(0xFF005403)
+val buttonGreen = Color(0xFF87CFA5)
+val buttonTextGreen = Color(0xFF174B30)
 
 val lightBlue = Color(0xFF00dfff)
 val darkBlue = Color(0xFF102D69)
 val middleBlue = Color(0xFF1267C4)
 
 val unlockedGrey = Color(0xFF7F8792)
+
+val buttonRed = Color(0xFFE57F88)
+val buttonTextRed = Color(0xFF6C2630)

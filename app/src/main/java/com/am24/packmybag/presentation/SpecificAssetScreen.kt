@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -54,6 +55,10 @@ import androidx.compose.ui.unit.sp
 import com.am24.packmybag.R
 import com.am24.packmybag.ui.theme.CodaFontFamily
 import com.am24.packmybag.ui.theme.PackMyBagTheme
+import com.am24.packmybag.ui.theme.buttonGreen
+import com.am24.packmybag.ui.theme.buttonRed
+import com.am24.packmybag.ui.theme.buttonTextGreen
+import com.am24.packmybag.ui.theme.buttonTextRed
 import com.am24.packmybag.ui.theme.lightBlue
 import java.text.NumberFormat
 import java.util.Locale
@@ -101,96 +106,147 @@ fun SpecificAssetScreen(
     val changeAmount = (if (positive) "+" else "−") +
         moneyFormat.format(abs(history.last() - history.first()))
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onNavigateBack) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_chevron_right),
-                    contentDescription = stringResource(R.string.asset_back),
-                    tint = lightBlue,
-                    modifier = Modifier.rotate(180f)
-                )
-            }
-            Text(
-                text = stringResource(R.string.asset_details),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(symbol, fontFamily = CodaFontFamily, fontSize = 32.sp)
-                    Text(
-                        text = name,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onNavigateBack) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_chevron_right),
+                        contentDescription = stringResource(R.string.asset_back),
+                        tint = lightBlue,
+                        modifier = Modifier.rotate(180f)
                     )
                 }
-                Box(
-                    modifier = Modifier.size(56.dp)
-                        .background(lightBlue.copy(alpha = 0.12f), RoundedCornerShape(16.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(symbol.take(2), color = lightBlue, fontWeight = FontWeight.Bold)
-                }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = moneyFormat.format(history.last()),
-                fontSize = 36.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
                 Text(
-                    text = "$changeAmount ($changeText)",
-                    color = changeColor,
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier
-                        .background(changeColor.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                )
-                Text(
-                    text = stringResource(period.labelRes),
-                    style = MaterialTheme.typography.bodySmall,
+                    text = stringResource(R.string.asset_details),
+                    style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            // Delete later
-            Text(
-                text = stringResource(R.string.demo_asset_details),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = stringResource(when (category) {
-                    "currencies" -> R.string.group_major_currencies_description
-                    "crypto" -> R.string.group_digital_assets_description
-                    "metals" -> R.string.group_precious_metals_description
-                    else -> R.string.price_per_share
-                }),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(symbol, fontFamily = CodaFontFamily, fontSize = 32.sp)
+                        Text(
+                            text = name,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Box(
+                        modifier = Modifier.size(56.dp)
+                            .background(lightBlue.copy(alpha = 0.12f), RoundedCornerShape(16.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(symbol.take(2), color = lightBlue, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = moneyFormat.format(history.last()),
+                    fontSize = 36.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "$changeAmount ($changeText)",
+                        color = changeColor,
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier
+                            .background(changeColor.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                    Text(
+                        text = stringResource(period.labelRes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                // Delete later
+                Text(
+                    text = stringResource(R.string.demo_asset_details),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = stringResource(when (category) {
+                        "currencies" -> R.string.group_major_currencies_description
+                        "crypto" -> R.string.group_digital_assets_description
+                        "metals" -> R.string.group_precious_metals_description
+                        else -> R.string.price_per_share
+                    }),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            PriceHistoryCard(history, period, changeColor, changeText)
+            PeriodSelector(periodIndex, onSelect = { periodIndex = it })
+            MetricCard(stringResource(R.string.trading_overview), statistics.trading)
+            MetricCard(stringResource(R.string.asset_statistics), statistics.additional)
+            Spacer(modifier = Modifier.height(8.dp))
         }
-        PriceHistoryCard(history, period, changeColor, changeText)
-        PeriodSelector(periodIndex, onSelect = { periodIndex = it })
-        MetricCard(stringResource(R.string.trading_overview), statistics.trading)
-        MetricCard(stringResource(R.string.asset_statistics), statistics.additional)
-        Spacer(modifier = Modifier.height(8.dp))
+        AssetTradeBar()
+    }
+}
+
+@Composable
+private fun AssetTradeBar() {
+    Column(
+        modifier = Modifier
+            .background(MaterialTheme.colorScheme.surface)
+    ) {
+        HorizontalDivider(color = Color(0xFF303640))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Button(
+                onClick = { },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(52.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = buttonGreen,
+                    contentColor = buttonTextGreen
+                )
+            ) {
+                Text(
+                    stringResource(R.string.asset_buy),
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Button(
+                onClick = { },
+                modifier = Modifier.weight(1f).height(52.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = buttonRed,
+                    contentColor = buttonTextRed
+                )
+            ) {
+                Text(
+                    stringResource(R.string.asset_sell),
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
     }
 }
 

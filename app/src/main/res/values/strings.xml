@@ -1,5 +1,7 @@
 <resources>
     <string name="app_name">PackMyBag</string>
+    <string name="asset_buy">Buy</string>
+    <string name="asset_sell">Sell</string>
     <string name="asset_data_unavailable">Details for this asset are not available yet.</string>
     <string name="home_greeting">Welcome back</string>
     <string name="home_demo_balance">Demo portfolio · Values in USD</string>
