@@ -237,8 +237,8 @@ User XP and achievements are not reset.
 
 ## 8. Related Documentation
 
-- `overview.md` - product requirements and business rules.
-- `architecture.md` - system components and interactions.
-- `packmybag_schema.sql` - PostgreSQL schema definition (maintained separately).
+- [Project Overview](overview.md) - product requirements and business rules.
+- [System Architecture](architecture.md) - system components and interactions.
+- [PostgreSQL Schema](../database/packmybag_schema.sql) - SQL schema definition.
 
 This document describes the agreed database model. Schema changes must remain consistent with the application's business rules.
