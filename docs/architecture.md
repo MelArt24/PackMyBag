@@ -167,7 +167,7 @@ Monitoring, backup policies, deployment automation, and infrastructure capacity 
 - Authentication and token-management strategy.
 - Cryptocurrency market-data provider and caching policies for stock and cryptocurrency data.
 - Background jobs for portfolio snapshots and market-data updates.
-- Database hosting and backup strategy.
+- Neon database backup, recovery, and connection management policies.
 - Monitoring, logging, and deployment automation.
 - Android application architecture beyond the existing UI structure.
 
