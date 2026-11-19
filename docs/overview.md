@@ -151,7 +151,8 @@ Detailed implementation decisions belong in `architecture.md` and `database.md`.
 
 The following topics require further specification:
 
-- Market-data provider and API usage limits.
+- Cryptocurrency market-data provider.
+- Market-data caching, refresh intervals, and quote freshness policies.
 - Final market-data refresh intervals.
 - Cryptocurrency liquidity and purchase limits.
 - Exact achievement definitions and XP rewards.
