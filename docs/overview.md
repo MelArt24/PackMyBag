@@ -166,3 +166,8 @@ PackMyBag does not execute real financial transactions or manage real funds.
 The initial release focuses on virtual portfolio simulation, basic trading, historical performance, and user progression.
 
 Additional asset classes, advanced investment features, and other extensions may be introduced in future versions.
+
+## Related Documentation
+
+- [System Architecture](architecture.md) - system components and interactions.
+- [Database Design](database.md) - database structure and persistence rules.
