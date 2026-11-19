@@ -1,0 +1,244 @@
+# PackMyBag - Database Design
+
+## 1. Overview
+
+PackMyBag uses PostgreSQL hosted on [Neon](https://neon.com/) to store user accounts, investment simulations, assets, transactions, and portfolio history.
+
+The database design follows these principles:
+
+- USD is the base currency.
+- All supported assets allow fractional purchases.
+- Users may have only one active simulation at a time.
+- Reset archives previous simulations without deleting their financial history.
+- User progression persists across simulation resets.
+- Portfolio history uses daily end-of-day snapshots.
+- Trading commissions are initially zero but supported by the schema.
+
+The current schema contains 11 tables.
+
+## 2. Database Tables
+
+### 2.1 Users and Progression
+
+| Table | Purpose |
+|---|---|
+| `users` | User accounts, credentials, and profile information |
+| `user_progress` | Persistent experience points (XP) |
+| `achievements` | Available achievements and their rewards |
+| `user_achievements` | Achievements unlocked by individual users |
+
+Each user has one progression record.
+
+Achievements are associated with user accounts rather than individual simulations, allowing them to persist after a reset.
+
+User levels can be derived from accumulated XP according to progression rules defined by the backend.
+
+### 2.2 Investment Simulations
+
+**Table:** `simulation_runs`
+
+Each record represents one investment simulation.
+
+Important fields:
+
+| Column | Purpose |
+|---|---|
+| `id` | Unique simulation identifier |
+| `user_id` | Simulation owner |
+| `initial_cash_usd` | Selected starting balance |
+| `cash_balance_usd` | Current available cash |
+| `started_at` | Simulation creation time |
+| `ended_at` | Simulation completion time |
+| `final_value_usd` | Final portfolio valuation when available |
+
+Rules:
+
+- Initial balance must be between $100 and $20,000.
+- Cash balance cannot be negative.
+- Only one simulation per user may have `ended_at IS NULL`.
+- Completed simulations remain stored as historical records.
+- Archived simulations are read-only during normal application operations.
+
+The one-active-simulation rule is enforced by a partial unique index on `user_id`.
+
+### 2.3 Asset Catalog and Market Data
+
+| Table | Purpose |
+|---|---|
+| `asset_types` | Supported asset categories |
+| `assets` | Tradable asset definitions |
+| `asset_quotes` | Latest stored market quote per asset |
+
+The schema defines five asset categories:
+
+- `STOCK`
+- `ETF`
+- `CURRENCY`
+- `CRYPTO`
+- `METAL`
+
+The initial application release focuses on stocks and cryptocurrencies. Other categories are reserved for future expansion.
+
+Each asset has a ticker, market identifier, quote currency, unit, and `quantity_step` defining its supported quantity increment.
+
+All asset prices used for trading and valuation are represented in USD.
+
+**Market-data providers:**
+
+- Stocks: Tiingo.
+- Cryptocurrencies: provider not yet selected.
+
+The `asset_quotes` table stores the latest quote, its source, timestamp, and optional daily percentage change.
+
+Historical asset-price storage is not part of the current schema.
+
+### 2.4 Holdings
+
+**Table:** `holdings`
+
+Holdings represent the current asset positions within a simulation.
+
+| Column | Purpose |
+|---|---|
+| `simulation_id` | Associated simulation |
+| `asset_id` | Held asset |
+| `quantity` | Current quantity |
+| `average_cost_usd` | Average acquisition cost per unit |
+| `close_price_usd` | Frozen closing price when archived |
+| `close_value_usd` | Frozen position value when archived |
+| `updated_at` | Last update timestamp |
+
+The composite primary key `(simulation_id, asset_id)` ensures one holding record per asset within a simulation.
+
+Quantities must be positive, and average costs cannot be negative.
+
+The two `close_*` fields must either both be NULL or both contain values.
+
+When a simulation is archived, these fields preserve its final asset valuations where reliable closing prices are available. Archived values must not change during normal application operations.
+
+### 2.5 Transactions
+
+**Table:** `transactions`
+
+Each record represents an executed virtual trade.
+
+| Column | Purpose |
+|---|---|
+| `id` | Unique transaction identifier |
+| `simulation_id` | Associated simulation |
+| `asset_id` | Traded asset |
+| `client_request_id` | Idempotency identifier |
+| `side` | `BUY` or `SELL` |
+| `quantity` | Executed quantity |
+| `unit_price_usd` | Execution price per unit |
+| `gross_amount_usd` | Transaction amount before fees |
+| `fee_usd` | Commission, initially zero |
+| `executed_at` | Execution timestamp |
+
+The combination `(simulation_id, client_request_id)` must be unique.
+
+A client generates one request identifier for each logical trade and reuses it when retrying the same request.
+
+This prevents repeated network requests from executing duplicate transactions.
+
+Executed transactions are immutable during normal application operations.
+
+### 2.6 Portfolio Snapshots
+
+**Table:** `portfolio_snapshots`
+
+Stores one end-of-day portfolio valuation per simulation and calendar date.
+
+| Column | Purpose |
+|---|---|
+| `simulation_id` | Associated simulation |
+| `snapshot_date` | Valuation date |
+| `cash_balance_usd` | Available cash |
+| `holdings_value_usd` | Total value of holdings |
+| `total_value_usd` | Total portfolio value |
+| `valuation_status` | Valuation reliability status |
+| `recorded_at` | Record creation timestamp |
+
+The composite primary key `(simulation_id, snapshot_date)` prevents duplicate daily snapshots.
+
+Supported valuation statuses:
+
+- `COMPLETE` — valuation completed.
+- `STALE_QUOTES` — valuation contains outdated quotes.
+- `UNAVAILABLE` — reliable portfolio valuation is unavailable.
+
+Snapshot dates follow the `Europe/Kyiv` calendar.
+
+A simulation reset does not create an additional intraday portfolio snapshot. Its closing valuation is stored separately in `simulation_runs` and `holdings`.
+
+## 3. Main Relationships
+
+- One user has one progression record.
+- One user can unlock multiple achievements.
+- One user can own multiple historical simulations, but only one active simulation.
+- One simulation can contain multiple holdings, transactions, and daily snapshots.
+- One asset belongs to one asset type.
+- One asset has at most one current quote.
+- One asset can appear in multiple simulations and transactions.
+
+Primary and foreign keys enforce these relationships.
+
+## 4. Transaction Consistency
+
+All operations affecting financial state must be processed by the trusted backend within PostgreSQL transactions.
+
+For buy and sell operations, the backend must:
+
+1. Lock the relevant simulation record to prevent conflicting financial operations.
+2. Verify that the simulation is active.
+3. Validate asset availability, quantity, and execution price.
+4. Verify sufficient cash or holdings.
+5. Insert the transaction and update the affected financial state atomically.
+6. Commit the operation only when all validations and updates succeed.
+
+The backend must also enforce asset quantity increments and applicable trading limits.
+
+Database constraints provide additional protection but do not replace application-level validation.
+
+## 5. Simulation Reset and Archival
+
+Reset is an atomic operation.
+
+The backend must:
+
+1. Lock and validate the active simulation.
+2. Preserve final holding valuations where reliable prices are available.
+3. Record the final portfolio value when it can be determined.
+4. Set `ended_at` to archive the simulation.
+5. Create a new active simulation with the selected initial balance.
+
+Previous transactions, holdings, and daily snapshots remain unchanged.
+
+User XP and achievements are not reset.
+
+## 6. Data Integrity and Security
+
+- Monetary values use PostgreSQL `NUMERIC` types rather than floating-point types.
+- User passwords are stored as secure password hashes, never plaintext.
+- Email uniqueness is enforced case-insensitively.
+- Database credentials are stored securely in the backend environment.
+- Android clients never connect directly to PostgreSQL.
+- Normal application operations must not modify archived financial records.
+- Account deletion is a separate lifecycle operation and may remove associated records according to the defined foreign-key rules.
+
+## 7. Open Decisions
+
+- Database migration tooling and versioning.
+- Neon connection pooling and connection limits.
+- Backup and recovery policies.
+- Daily snapshot scheduling and retry behavior.
+- Historical asset-price storage, if required later.
+- Detailed account deletion and data retention policies.
+
+## 8. Related Documentation
+
+- `overview.md` - product requirements and business rules.
+- `architecture.md` - system components and interactions.
+- `packmybag_schema.sql` - PostgreSQL schema definition (maintained separately).
+
+This document describes the agreed database model. Schema changes must remain consistent with the application's business rules.
