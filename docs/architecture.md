@@ -175,7 +175,7 @@ These decisions must be documented when finalized rather than assumed in advance
 
 ## 8. Related Documentation
 
-- `overview.md` - product requirements and business rules.
-- `database.md` - database schema and persistence rules (planned).
+- [Project Overview](overview.md) — product requirements and business rules.
+- [Database Design](database.md) — database schema and persistence rules.
 
 This document describes the intended architecture and should be updated as implementation decisions are finalized.
