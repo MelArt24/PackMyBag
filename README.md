@@ -22,7 +22,7 @@ PackMyBag is an Android application for simulating investments in financial asse
 | Navigation | Navigation Compose |
 | Serialization | Kotlinx Serialization |
 | Backend | To be documented |
-| Database | PostgreSQL (planned) |
+| Database | PostgreSQL |
 | Hosting | Google Cloud (planned) |
 | Version Control | Git, GitHub |
 
@@ -32,6 +32,7 @@ PackMyBag is an Android application for simulating investments in financial asse
 PackMyBag/
 ├── android/       # Android application
 ├── backend/       # Backend service
+├── database/      # Database schema
 ├── docs/          # Project documentation
 └── README.md      # Project overview
 ```
