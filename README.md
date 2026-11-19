@@ -38,7 +38,10 @@ PackMyBag/
 
 ## Documentation
 
-Project architecture, database design, and functional requirements will be documented in the `docs/` directory.
+- [Project Overview](docs/overview.md)
+- [System Architecture](docs/architecture.md)
+- [Database Design](docs/database.md)
+- [PostgreSQL Schema](database/packmybag_schema.sql)
 
 ## Disclaimer
 
