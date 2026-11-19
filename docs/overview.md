@@ -122,6 +122,8 @@ Reset does not delete the user's account or historical simulations.
 
 ## 7. Market Data
 
+Tiingo is the selected stock market-data provider. The cryptocurrency data provider remains to be selected.
+
 The application uses external market data to provide asset prices and historical charts.
 
 General requirements:
@@ -131,8 +133,6 @@ General requirements:
 - The application must handle unavailable or outdated prices.
 - Stock market schedules must be considered when processing market data.
 - Data refresh intervals depend on provider capabilities and operational limits.
-
-The market-data provider and final refresh policies are not yet specified.
 
 ## 8. System Components
 
