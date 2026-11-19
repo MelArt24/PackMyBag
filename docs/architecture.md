@@ -62,7 +62,11 @@ Business rules affecting financial state must be enforced on the server.
 
 ### 3.3 PostgreSQL Database
 
-**Status:** Planned.
+Hosting: Neon (managed PostgreSQL).
+
+PostgreSQL is hosted on Neon and serves as the persistent storage for PackMyBag.
+
+The backend accesses the database through a secure connection. Database credentials must remain on the server and must never be embedded in the Android application.
 
 PostgreSQL will store:
 
