@@ -154,9 +154,11 @@ Historical portfolio performance is based on daily end-of-day snapshots.
 
 The backend is planned for deployment on Google Cloud.
 
-PostgreSQL hosting, deployment configuration, monitoring, backup policies, and infrastructure capacity will be defined separately.
+PostgreSQL is hosted on Neon, independently of the backend infrastructure.
 
-The system should initially favor a simple deployment suitable for a single-developer project.
+Stock market data is provided by Tiingo. The cryptocurrency market-data provider has not yet been selected.
+
+Monitoring, backup policies, deployment automation, and infrastructure capacity will be defined as development progresses.
 
 ## 7. Open Architectural Decisions
 
