@@ -7,8 +7,8 @@ import io.ktor.server.response.*
 
 fun Application.configureStatusPages() {
     install(StatusPages) {
-        exception<Throwable> { call, cause ->
-            call.respondText(text = "500: $cause" , status = HttpStatusCode.InternalServerError)
+        exception<Throwable> { call, _ ->
+            call.respondText(text = "500: Internal server error" , status = HttpStatusCode.InternalServerError)
         }
     }
 }
