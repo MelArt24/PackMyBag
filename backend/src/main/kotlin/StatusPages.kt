@@ -1,4 +1,4 @@
-package com.example
+package com.am24
 
 import io.ktor.http.*
 import io.ktor.server.application.*

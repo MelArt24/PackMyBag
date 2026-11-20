@@ -5,7 +5,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-group = "com.example"
+group = "com.am24"
 version = "1.0.0-SNAPSHOT"
 
 application {
