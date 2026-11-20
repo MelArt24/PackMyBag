@@ -17,6 +17,8 @@ kotlin {
 }
 dependencies {
     implementation("com.password4j:password4j:1.8.4")
+    implementation("org.postgresql:postgresql:42.7.14")
+    implementation("com.zaxxer:HikariCP:7.1.0")
 
     implementation(ktorLibs.serialization.kotlinx.json)
     implementation(ktorLibs.server.auth)
