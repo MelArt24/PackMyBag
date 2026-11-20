@@ -1,0 +1,51 @@
+
+# Gradle
+.gradle/
+build/
+.kotlin/
+
+# IntelliJ IDEA
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+
+# Kotlin / JVM
+*.class
+*.hprof
+hs_err_pid*
+replay_pid*
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+secrets.properties
+*.jks
+*.keystore
+*.pem
+*.p12
+*.pfx
+*.key
+
+# Local Ktor configuration
+application-local.conf
+application-secret.conf
+application-secrets.conf
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+*.tmp
+*.bak
+*.swp
+*~
+
+# Operating system
+.DS_Store
+Thumbs.db
+desktop.ini
