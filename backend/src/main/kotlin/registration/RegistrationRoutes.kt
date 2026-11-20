@@ -8,8 +8,11 @@ import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.post
+import java.util.UUID
 
-fun Route.registrationRoutes() {
+fun Route.registrationRoutes(
+    register: (suspend (String, String, String) -> UUID)? = null
+) {
     post("/auth/register") {
         val request = try {
             call.receive<RegisterRequest>()
@@ -27,10 +30,12 @@ fun Route.registrationRoutes() {
             return@post
         }
 
+        val normalizedEmail = normalizeEmail(request.email)
+
         val invalidField = when {
-            !isValidEmail(normalizeEmail(request.email)) -> "email"
-            !isValidPassword(request.password) -> "password"
             !isValidNickname(request.nickname) -> "nickname"
+            !isValidEmail(normalizedEmail) -> "email"
+            !isValidPassword(request.password) -> "password"
             else -> null
         }
         if (invalidField != null) {
@@ -38,6 +43,22 @@ fun Route.registrationRoutes() {
             return@post
         }
 
-        call.respond(HttpStatusCode.NotImplemented)
+        if (register == null) {
+            call.respond(HttpStatusCode.NotImplemented)
+            return@post
+        }
+
+        val userId = try {
+            register(
+                normalizedEmail,
+                request.nickname.trim(' '),
+                request.password
+            )
+        } catch (_: EmailAlreadyRegisteredException) {
+            call.respond(HttpStatusCode.Conflict, mapOf("error" to "Email is already registered"))
+            return@post
+        }
+
+        call.respond(HttpStatusCode.Created, mapOf("id" to userId.toString()))
     }
 }
