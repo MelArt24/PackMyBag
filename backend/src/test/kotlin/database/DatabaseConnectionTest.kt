@@ -1,5 +1,7 @@
 package com.am24.database
 
+import com.typesafe.config.ConfigFactory
+import io.ktor.server.config.HoconApplicationConfig
 import io.ktor.server.testing.testApplication
 import org.junit.Assume.assumeTrue
 import kotlin.test.Test
@@ -16,7 +18,9 @@ class DatabaseConnectionTest {
             databaseVariables.all { !System.getenv(it).isNullOrBlank() }
         )
 
-        configure()
+        environment {
+            config = HoconApplicationConfig(ConfigFactory.load().withoutPath("ktor.application.modules"))
+        }
         application {
             val pool = createDatabasePool()
 

@@ -4,6 +4,7 @@ import io.ktor.client.request.get
 import io.ktor.http.HttpStatusCode
 import io.ktor.client.statement.bodyAsText
 import io.ktor.server.routing.get
+import io.ktor.server.routing.routing
 import io.ktor.server.testing.testApplication
 import kotlin.test.*
 
@@ -11,19 +12,21 @@ class ServerTest {
 
     @Test
     fun `test root endpoint`() = testApplication {
-        // loads default configuration
-        configure()
-        // verify server root returns 200
+        application {
+            configureRoutes { _, _, _ -> error("Registration is not part of this test") }
+        }
         assertEquals(HttpStatusCode.OK, client.get("/").status)
     }
 
     @Test
     fun `test 500 response`() = testApplication {
-        configure()
 
-        routing {
-            get("/test-error") {
-                error("private test detail")
+        application {
+            configureStatusPages()
+            routing {
+                get("/test-error") {
+                    error("private test detail")
+                }
             }
         }
 
