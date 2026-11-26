@@ -274,7 +274,8 @@ User XP and achievements are not reset.
 ## 6. Data Integrity and Security
 
 - Monetary values use PostgreSQL `NUMERIC` types rather than floating-point types.
-- User passwords are stored as secure password hashes, never plaintext.
+- User passwords are hashed using Argon2id with individually generated random salts.
+- Password hashes and raw authentication tokens must never be exposed through API responses or logs.
 - Email uniqueness is enforced case-insensitively.
 - Database credentials are stored securely in the backend environment.
 - Android clients never connect directly to PostgreSQL.
@@ -289,6 +290,7 @@ User XP and achievements are not reset.
 - Daily snapshot scheduling and retry behavior.
 - Historical asset-price storage, if required later.
 - Detailed account deletion and data retention policies.
+- Expired authentication session and refresh token cleanup scheduling.
 
 ## 8. Related Documentation
 
