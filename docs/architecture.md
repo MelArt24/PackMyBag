@@ -105,12 +105,53 @@ External market-data failures must not result in transactions being executed usi
 
 ### 4.1 Authentication
 
-1. The user submits credentials through the Android application.
-2. The backend validates the request.
-3. The backend authenticates the user.
-4. The Android application receives the authentication result.
+PackMyBag uses email and password authentication with short-lived JWT access tokens and rotating opaque refresh tokens.
 
-The final authentication mechanism and session-management strategy remain to be specified.
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/auth/register` | Create a user account |
+| POST | `/auth/login` | Authenticate and create a session |
+| POST | `/auth/refresh` | Rotate tokens |
+| POST | `/auth/logout` | Revoke the current session |
+
+**Access tokens**
+
+- Format: signed JWT.
+- Lifetime: up to 15 minutes.
+- Transmitted using the `Authorization: Bearer` header.
+- Contain the user identifier, issuer, audience, issuance time, and expiration.
+- Are validated by the backend without persisting individual access tokens.
+
+**Refresh tokens**
+
+- Generated using 256 bits of cryptographically secure randomness.
+- Stored securely on the Android client.
+- Persisted as SHA-256 hashes on the backend.
+- Rotated after every successful refresh request.
+- Have a sliding lifetime of 30 days.
+
+**Session lifecycle**
+
+1. Successful login creates an independent authentication session and issues a token pair.
+2. Refresh requests validate the session and atomically consume the current refresh token before issuing a new token pair.
+3. Reuse of a consumed refresh token revokes the associated session.
+4. Logout revokes the current session and clears client-side tokens.
+5. Password changes revoke all sessions belonging to the user.
+6. Expired or revoked sessions require reauthentication.
+
+Sessions have a maximum lifetime of 365 days. Token expiration must not exceed the absolute session expiration.
+
+Multiple concurrent sessions per user are supported. Simulation resets do not affect authentication sessions.
+
+Previously issued access tokens may remain valid until their expiration after session revocation.
+
+The Android client must serialize refresh requests to avoid unintended token reuse. Under strict rotation, a lost refresh response may require reauthentication.
+
+All authentication requests must use HTTPS in production. Passwords, raw tokens, and signing secrets must never be written to logs.
+
+Invalid login credentials must produce a generic authentication failure regardless of whether the email exists.
+
+This section defines the approved authentication design. Implementation status must be tracked separately.
 
 ### 4.2 Buy or Sell Operation
 
