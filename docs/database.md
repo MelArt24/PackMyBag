@@ -171,6 +171,54 @@ Snapshot dates follow the `Europe/Kyiv` calendar.
 
 A simulation reset does not create an additional intraday portfolio snapshot. Its closing valuation is stored separately in `simulation_runs` and `holdings`.
 
+### 2.7 Authentication Sessions and Refresh Tokens
+
+| Table | Purpose |
+|---|---|
+| `auth_sessions` | Authentication session ownership, expiration, and revocation |
+| `refresh_tokens` | Refresh token hashes and rotation history |
+
+A user may have multiple independent authentication sessions.
+
+**Authentication sessions**
+
+| Column | Purpose |
+|---|---|
+| `id` | Unique session identifier |
+| `user_id` | Session owner |
+| `created_at` | Session creation time |
+| `expires_at` | Absolute session expiration |
+| `revoked_at` | Session revocation timestamp, when applicable |
+
+**Refresh tokens**
+
+| Column | Purpose |
+|---|---|
+| `id` | Unique token identifier |
+| `session_id` | Associated authentication session |
+| `token_hash` | Unique lowercase hexadecimal SHA-256 hash |
+| `created_at` | Token issuance time |
+| `expires_at` | Token expiration |
+| `used_at` | Token consumption timestamp, when applicable |
+
+Rules:
+
+- Refresh tokens are generated using 256 bits of cryptographically secure randomness.
+- Raw refresh tokens must never be stored in the database.
+- Sessions have an absolute lifetime of 365 days.
+- Refresh tokens have a sliding lifetime of 30 days, capped by session expiration.
+- Each session may have at most one unconsumed refresh token, enforced by a partial unique index.
+- Token rotation and session revocation must be serialized per session using PostgreSQL row-level locking.
+- Reuse of a consumed refresh token revokes its session.
+- Consumed tokens are retained until the session expires to support reuse detection.
+- Session revocation must be committed before returning an authentication failure.
+- Password changes revoke all sessions belonging to the user.
+- Simulation resets do not affect authentication sessions.
+
+Deleting a user cascades to their authentication sessions. Deleting a session cascades to its refresh token history.
+
+Access tokens are not persisted in PostgreSQL.
+
 ## 3. Main Relationships
 
 - One user has one progression record.
@@ -180,6 +228,9 @@ A simulation reset does not create an additional intraday portfolio snapshot. It
 - One asset belongs to one asset type.
 - One asset has at most one current quote.
 - One asset can appear in multiple simulations and transactions.
+- One user can have multiple authentication sessions.
+- One authentication session can have multiple historical
+  refresh tokens, but at most one unconsumed refresh token.
 
 Primary and foreign keys enforce these relationships.
 
@@ -240,5 +291,6 @@ User XP and achievements are not reset.
 - [Project Overview](overview.md) - product requirements and business rules.
 - [System Architecture](architecture.md) - system components and interactions.
 - [PostgreSQL Schema](../database/packmybag_schema.sql) - SQL schema definition.
+- [Authentication Sessions Migration](../database/migrations/002_auth_sessions.sql)
 
 This document describes the agreed database model. Schema changes must remain consistent with the application's business rules.
