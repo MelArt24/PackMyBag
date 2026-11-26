@@ -11,7 +11,9 @@ The application is intended for educational and simulation purposes only.
 ## 2. User Accounts
 
 - Users register and log in using an email address and password.
-- Each user has one active investment simulation at a time.
+- Each user may have at most one active investment simulation at a time.
+- Users can create their first investment simulation after registration.
+- Users may have multiple independent authentication sessions.
 - Account progression, including experience points (XP), levels, and achievements, persists across simulation resets.
 - Previous simulations remain available as read-only history.
 
@@ -118,7 +120,7 @@ Reset behavior:
 4. Previous simulations remain accessible in read-only mode.
 5. User XP, levels, and achievements remain unchanged.
 
-Reset does not delete the user's account or historical simulations.
+Reset does not delete the user's account, historical simulations, or authentication sessions.
 
 ## 7. Market Data
 
@@ -153,7 +155,6 @@ The following topics require further specification:
 
 - Cryptocurrency market-data provider.
 - Market-data caching, refresh intervals, and quote freshness policies.
-- Final market-data refresh intervals.
 - Cryptocurrency liquidity and purchase limits.
 - Exact achievement definitions and XP rewards.
 - Dividend processing rules.
