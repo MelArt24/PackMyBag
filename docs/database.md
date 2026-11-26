@@ -14,7 +14,7 @@ The database design follows these principles:
 - Portfolio history uses daily end-of-day snapshots.
 - Trading commissions are initially zero but supported by the schema.
 
-The current schema contains 11 tables.
+The current schema contains 13 tables.
 
 ## 2. Database Tables
 
@@ -214,6 +214,10 @@ Rules:
 - Session revocation must be committed before returning an authentication failure.
 - Password changes revoke all sessions belonging to the user.
 - Simulation resets do not affect authentication sessions.
+- Session creation and initial refresh token insertion must be atomic.
+- Refresh token state must be rechecked after acquiring the session row lock.
+- Consumed token reuse must be detected even if the consumed token has expired, provided its session has not expired or been revoked.
+- Token expiration must not exceed the absolute session expiration.
 
 Deleting a user cascades to their authentication sessions. Deleting a session cascades to its refresh token history.
 
