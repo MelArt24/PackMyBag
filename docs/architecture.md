@@ -205,7 +205,6 @@ Monitoring, backup policies, deployment automation, and infrastructure capacity 
 
 - Backend language and framework.
 - API endpoint structure and versioning.
-- Authentication and token-management strategy.
 - Cryptocurrency market-data provider and caching policies for stock and cryptocurrency data.
 - Background jobs for portfolio snapshots and market-data updates.
 - Neon database backup, recovery, and connection management policies.
