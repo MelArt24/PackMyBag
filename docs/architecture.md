@@ -76,6 +76,7 @@ PostgreSQL will store:
 - Holdings and transactions.
 - Daily portfolio snapshots.
 - Achievements and user progression.
+- Authentication sessions and refresh token hashes.
 
 Historical simulations and their financial records must be preserved after a reset.
 
