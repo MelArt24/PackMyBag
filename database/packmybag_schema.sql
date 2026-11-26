@@ -1,4 +1,4 @@
--- PackMyBag — PostgreSQL schema v1
+-- PackMyBag — PostgreSQL schema v2
 -- Assumptions: base currency USD; all assets can be purchased fractionally;
 -- resets archive previous runs; portfolio history is daily;
 -- fees are initially zero, but supported for future use.
@@ -22,6 +22,55 @@ CREATE TABLE users (
 
 -- Store a normalized email in the backend and enforce case-insensitive uniqueness.
 CREATE UNIQUE INDEX ux_users_email_lower ON users (lower(email));
+
+CREATE TABLE auth_sessions (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at  TIMESTAMPTZ NOT NULL,
+    revoked_at  TIMESTAMPTZ,
+
+    CONSTRAINT ck_auth_sessions_expiry
+        CHECK (expires_at > created_at),
+
+    CONSTRAINT ck_auth_sessions_revoked
+        CHECK (revoked_at IS NULL OR revoked_at >= created_at)
+);
+
+CREATE INDEX ix_auth_sessions_user
+    ON auth_sessions (user_id);
+
+CREATE INDEX ix_auth_sessions_expiry
+    ON auth_sessions (expires_at);
+
+CREATE TABLE refresh_tokens (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    session_id  UUID NOT NULL
+        REFERENCES auth_sessions(id) ON DELETE CASCADE,
+    token_hash  TEXT NOT NULL UNIQUE,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at  TIMESTAMPTZ NOT NULL,
+    used_at     TIMESTAMPTZ,
+
+    CONSTRAINT ck_refresh_tokens_hash
+        CHECK (token_hash ~ '^[0-9a-f]{64}$'),
+
+    CONSTRAINT ck_refresh_tokens_expiry
+        CHECK (expires_at > created_at),
+
+    CONSTRAINT ck_refresh_tokens_used
+        CHECK (used_at IS NULL OR (
+            used_at >= created_at
+            AND used_at < expires_at
+        ))
+);
+
+CREATE INDEX ix_refresh_tokens_session
+    ON refresh_tokens (session_id);
+
+CREATE UNIQUE INDEX ux_refresh_tokens_one_unused_per_session
+    ON refresh_tokens (session_id)
+    WHERE used_at IS NULL;
 
 CREATE TABLE user_progress (
     user_id        UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -223,3 +272,17 @@ COMMIT;
 --    INSERT ... ON CONFLICT DO NOTHING and award XP only after a new unlock.
 -- 9. Snapshot only active runs at local day-end, and do not treat missing prices
 --    as zero. Ensure the schedule / calendar date handles Kyiv DST.
+
+-- Authentication invariants:
+-- 1. Create a session and its initial refresh token atomically.
+-- 2. Store only SHA-256 hashes of refresh tokens.
+-- 3. Enforce a 365-day absolute session lifetime.
+-- 4. Enforce a 30-day sliding refresh token lifetime,
+--    capped by the absolute session expiration.
+-- 5. Serialize refresh and revocation operations per session
+--    by locking the auth_sessions row FOR UPDATE.
+-- 6. Rotate refresh tokens atomically.
+-- 7. Revoke the session on reuse of a consumed refresh token.
+-- 8. Retain consumed tokens until the session expires.
+-- 9. Revoke all user sessions on password change.
+-- 10. Simulation reset must not affect authentication sessions.
