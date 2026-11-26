@@ -2,7 +2,9 @@
 
 PackMyBag is an Android application for simulating investments in financial assets using virtual money. It allows users to practice portfolio management, explore market behavior, and track investment performance without risking real funds.
 
-> **Project status:** Early development. The Android application is under development, while the backend and database are planned.
+> **Project status:** Early development. The Android
+> application and Ktor backend are under development.
+> PostgreSQL is hosted on Neon.
 
 ## Planned Features
 
@@ -21,8 +23,8 @@ PackMyBag is an Android application for simulating investments in financial asse
 | Android | Kotlin, Jetpack Compose, Material 3 |
 | Navigation | Navigation Compose |
 | Serialization | Kotlinx Serialization |
-| Backend | To be documented |
-| Database | PostgreSQL |
+| Backend | Kotlin, Ktor, Netty |
+| Database | PostgreSQL (Neon) |
 | Hosting | Google Cloud (planned) |
 | Version Control | Git, GitHub |
 
@@ -32,7 +34,7 @@ PackMyBag is an Android application for simulating investments in financial asse
 PackMyBag/
 ├── android/       # Android application
 ├── backend/       # Backend service
-├── database/      # Database schema
+├── database/      # PostgreSQL schema and migrations
 ├── docs/          # Project documentation
 └── README.md      # Project overview
 ```
