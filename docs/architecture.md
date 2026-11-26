@@ -8,7 +8,11 @@ The Android application provides the user interface, while the backend will mana
 
 All financial operations use virtual funds. No real trades are executed.
 
-**Current status:** The Android application is under development. Backend services, database integration, and cloud deployment are planned.
+**Current status:** The Android application and Ktor backend
+are under development. PostgreSQL integration and user
+registration are implemented. Login, token refresh,
+logout, trading operations, and cloud deployment remain
+planned.
 
 ## 2. High-Level Architecture
 
@@ -46,7 +50,10 @@ The Android client must not be the authoritative source for balances, holdings, 
 
 ### 3.2 Backend Service
 
-**Status:** Planned.
+**Status:** Under development.
+
+**Technology:** Kotlin, Ktor, Netty, JVM 21, PostgreSQL
+JDBC, HikariCP, kotlinx.serialization.
 
 Responsibilities:
 
@@ -115,6 +122,40 @@ PackMyBag uses email and password authentication with short-lived JWT access tok
 | POST | `/auth/refresh` | Rotate tokens |
 | POST | `/auth/logout` | Revoke the current session |
 
+**Login API contract**
+
+`POST /auth/login`
+
+Request body:
+
+| Field | Type | Required |
+|---|---|---|
+| `email` | String | Yes |
+| `password` | String | Yes |
+
+Successful response (`200 OK`):
+
+| Field | Type | Description |
+|---|---|---|
+| `accessToken` | String | Signed JWT access token |
+| `refreshToken` | String | Opaque refresh token |
+| `tokenType` | String | `Bearer` |
+| `expiresIn` | Integer | Access token lifetime in seconds |
+
+Failure responses:
+
+| Status | Reason |
+|---|---|
+| `400 Bad Request` | Invalid request body or fields |
+| `401 Unauthorized` | Invalid credentials |
+| `415 Unsupported Media Type` | Unsupported request content type |
+| `429 Too Many Requests` | Login rate limit exceeded |
+| `500 Internal Server Error` | Unexpected server failure |
+
+Email normalization must match the registration process. Passwords must be verified against the existing Argon2id password hashes without modifying the submitted password.
+
+Successful login creates an authentication session and its initial refresh token in a single database transaction.
+
 **Access tokens**
 
 - Format: signed JWT.
@@ -122,6 +163,15 @@ PackMyBag uses email and password authentication with short-lived JWT access tok
 - Transmitted using the `Authorization: Bearer` header.
 - Contain the user identifier, issuer, audience, issuance time, and expiration.
 - Are validated by the backend without persisting individual access tokens.
+- JWTs are signed using HS256.
+- The signing key must contain at least 256 bits of
+  cryptographically secure randomness.
+- The signing key is supplied through an environment
+  variable and must never be hardcoded.
+- The backend must validate the signature, issuer,
+  audience, expiration, and required identity claims.
+- Missing or invalid signing configuration must prevent
+  production startup.
 
 **Refresh tokens**
 
@@ -204,7 +254,6 @@ Monitoring, backup policies, deployment automation, and infrastructure capacity 
 
 ## 7. Open Architectural Decisions
 
-- Backend language and framework.
 - API endpoint structure and versioning.
 - Cryptocurrency market-data provider and caching policies for stock and cryptocurrency data.
 - Background jobs for portfolio snapshots and market-data updates.
