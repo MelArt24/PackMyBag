@@ -1,7 +1,5 @@
 package com.am24.registration
 
-import com.password4j.Argon2Function
-import com.password4j.Password
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
@@ -19,18 +17,17 @@ class Argon2PasswordHasherTest {
 
     @Test
     fun `stored hash accepts the original password`() {
-        val password = "StrongPassword123!"
+        val password = " StrongPassword123! "
         val storedHash = hash(password)
-        val algorithm = Argon2Function.getInstanceFromHash(storedHash)
 
-        assertTrue(Password.check(password, storedHash).with(algorithm))
+        assertTrue(verifyPassword(password, storedHash))
+        assertFalse(verifyPassword(password.trim(), storedHash))
     }
 
     @Test
     fun `stored hash rejects a different password`() {
         val storedHash = hash("StrongPassword123!")
-        val algorithm = Argon2Function.getInstanceFromHash(storedHash)
 
-        assertFalse(Password.check("StrongPassword124!", storedHash).with(algorithm))
+        assertFalse(verifyPassword("StrongPassword124!", storedHash))
     }
 }

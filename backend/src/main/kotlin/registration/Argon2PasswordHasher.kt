@@ -17,3 +17,6 @@ fun hash(password: String): String {
     return Password.hash(password).addRandomSalt(16).with(argon2).result
 }
 
+internal fun verifyPassword(password: String, storedHash: String): Boolean =
+    Password.check(password, storedHash).with(Argon2Function.getInstanceFromHash(storedHash))
+

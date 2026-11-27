@@ -1,29 +1,77 @@
 package com.am24
 
-import io.ktor.server.application.*
 import com.auth0.jwt.JWT
+import com.auth0.jwt.JWTVerifier
 import com.auth0.jwt.algorithms.Algorithm
-import io.ktor.server.auth.*
-import io.ktor.server.auth.jwt.*
-import io.ktor.server.response.*
+import io.ktor.server.application.Application
+import io.ktor.server.auth.authentication
+import io.ktor.server.auth.jwt.JWTPrincipal
+import io.ktor.server.auth.jwt.jwt
+import io.ktor.server.config.ApplicationConfig
+import java.time.Instant
+import java.util.Base64
+import java.util.UUID
 
-fun Application.configureSecurity() {
-    val jwtAudience = "jwt-audience"
-    val jwtDomain = "https://jwt-provider-domain/"
-    val jwtRealm = "ktor sample app"
-    val jwtSecret = "secret"
+internal class AccessTokens(config: ApplicationConfig) {
+    private val issuer = "packmybag"
+    private val audience = "packmybag-api"
+    private val algorithm = Algorithm.HMAC256(loadSigningKey(config))
+
+    val verifier: JWTVerifier = JWT.require(algorithm)
+        .withIssuer(issuer)
+        .withAudience(audience)
+        .withClaimPresence("iat")
+        .withClaimPresence("exp")
+        .build()
+
+    fun issue(userId: UUID, issuedAt: Instant): String = JWT.create()
+        .withSubject(userId.toString())
+        .withIssuer(issuer)
+        .withAudience(audience)
+        .withIssuedAt(issuedAt)
+        .withExpiresAt(issuedAt.plusSeconds(LIFETIME_SECONDS))
+        .sign(algorithm)
+
+    companion object {
+        const val LIFETIME_SECONDS = 900L
+
+        private fun loadSigningKey(config: ApplicationConfig): ByteArray {
+            val encodedKey = config.propertyOrNull("auth.jwtSigningKey")?.getString()
+            val key = encodedKey?.let {
+                runCatching {
+                    Base64.getDecoder().decode(it)
+                }.getOrNull()
+            }
+            require(key != null && key.size >= 32) {
+                "AUTH_JWT_SIGNING_KEY must encode at least 32 random bytes in Base64"
+            }
+            return key
+        }
+    }
+}
+
+internal fun Application.configureSecurity(accessTokens: AccessTokens) {
     authentication {
         jwt {
-            realm = jwtRealm
-            verifier(
-                JWT
-                    .require(Algorithm.HMAC256(jwtSecret))
-                    .withAudience(jwtAudience)
-                    .withIssuer(jwtDomain)
-                    .build()
-            )
+            realm = "PackMyBag"
+            verifier(accessTokens.verifier)
             validate { credential ->
-                if (credential.payload.audience.contains(jwtAudience)) JWTPrincipal(credential.payload) else null
+                val payload = credential.payload
+                val subject = payload.subject
+                val userId = subject?.let {
+                    runCatching {
+                        UUID.fromString(it)
+                    }.getOrNull()
+                }
+                if (userId != null &&
+                    userId.toString() == subject &&
+                    payload.issuedAt != null &&
+                    payload.expiresAt != null
+                ) {
+                    JWTPrincipal(payload)
+                } else {
+                    null
+                }
             }
         }
     }

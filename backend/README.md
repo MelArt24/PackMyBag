@@ -23,6 +23,19 @@ Here's a list of features included in this project:
 
 
 ## Building & Running
+
+Set `AUTH_JWT_SIGNING_KEY` to a standard Base64 encoding of at least 32
+cryptographically random bytes before starting the backend. Use the same key
+across instances of the same deployment.
+
+`POST /auth/login` accepts up to 10 requests per minute per connection peer
+address in each backend instance. Clients connecting through the same proxy
+share its limit. Requests exceeding the limit receive `429 Too Many Requests`.
+
+To run the login persistence test, set `LOGIN_TEST_DB_JDBC_URL`,
+`LOGIN_TEST_DB_USERNAME`, and `LOGIN_TEST_DB_PASSWORD` for a PostgreSQL test
+database with the current schema in `public`. The test writes to temporary
+tables scoped to its connection.
 To build or run the project, use one of the following tasks:
 
 
