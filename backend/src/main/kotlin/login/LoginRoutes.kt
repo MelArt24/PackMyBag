@@ -1,5 +1,6 @@
 package com.am24.login
 
+import com.am24.auth.TokenResponse
 import com.am24.registration.isValidEmail
 import com.am24.registration.isValidPassword
 import com.am24.registration.normalizeEmail
@@ -17,7 +18,7 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.post
 
 internal fun Route.loginRoutes(
-    login: suspend (String, String) -> LoginResponse?
+    login: suspend (String, String) -> TokenResponse?
 ) {
     val rateLimit = LoginRateLimit()
     post("/auth/login") {

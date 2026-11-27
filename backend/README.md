@@ -36,6 +36,16 @@ To run the login persistence test, set `LOGIN_TEST_DB_JDBC_URL`,
 `LOGIN_TEST_DB_USERNAME`, and `LOGIN_TEST_DB_PASSWORD` for a PostgreSQL test
 database with the current schema in `public`. The test writes to temporary
 tables scoped to its connection.
+
+`POST /auth/refresh` accepts JSON with a `refreshToken` string and returns a
+replacement token pair in the same format as Login. The client must serialize
+refresh requests and replace its stored token pair on success. If a consumed
+token is replayed, its active session is revoked and the client must sign in
+again.
+
+The refresh persistence tests use the same test database variables. The test
+database role must be able to create schemas. Each test creates and removes
+its own schema so it can test rotation across separate connections.
 To build or run the project, use one of the following tasks:
 
 

@@ -1,15 +1,9 @@
-package com.am24.login
+package com.am24.auth
 
 import kotlinx.serialization.Serializable
 
 @Serializable
-internal class LoginRequest(
-    val email: String,
-    val password: String
-)
-
-@Serializable
-internal class LoginResponse(
+internal class TokenResponse(
     val accessToken: String,
     val refreshToken: String,
     val tokenType: String,

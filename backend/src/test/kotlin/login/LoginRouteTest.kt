@@ -1,5 +1,6 @@
 package com.am24.login
 
+import com.am24.auth.TokenResponse
 import com.am24.configureRoutes
 import com.am24.configureSerialization
 import com.am24.configureStatusPages
@@ -22,7 +23,7 @@ class LoginRouteTest {
         configureLogin { email, password ->
             assertEquals("user@example.com", email)
             assertEquals(" a long password ", password)
-            LoginResponse("access", "refresh", "Bearer", 900)
+            TokenResponse("access", "refresh", "Bearer", 900)
         }
 
         val response = client.post("/auth/login") {
@@ -97,7 +98,7 @@ class LoginRouteTest {
     }
 
     private fun TestApplicationBuilder.configureLogin(
-        login: suspend (String, String) -> LoginResponse?
+        login: suspend (String, String) -> TokenResponse?
     ) {
         environment { config = MapApplicationConfig() }
         application {

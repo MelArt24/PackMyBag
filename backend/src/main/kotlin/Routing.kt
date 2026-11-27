@@ -1,10 +1,13 @@
 package com.am24
 
+import com.am24.auth.TokenResponse
 import com.am24.database.createDatabasePool
 import com.am24.login.LoginRepository
-import com.am24.login.LoginResponse
 import com.am24.login.LoginService
 import com.am24.login.loginRoutes
+import com.am24.refresh.RefreshRepository
+import com.am24.refresh.RefreshService
+import com.am24.refresh.refreshRoutes
 import com.am24.registration.RegistrationRepository
 import com.am24.registration.RegistrationService
 import com.am24.registration.registrationRoutes
@@ -25,12 +28,14 @@ fun Application.configureRouting() {
     val repository = RegistrationRepository(pool)
     val registrationService = RegistrationService(repository)
     val loginService = LoginService(LoginRepository(pool), accessTokens)
+    val refreshService = RefreshService(RefreshRepository(pool), accessTokens)
 
-    configureRoutes(loginService::login, registrationService::register)
+    configureRoutes(loginService::login, refreshService::refresh, registrationService::register)
 }
 
 internal fun Application.configureRoutes(
-    login: (suspend (String, String) -> LoginResponse?)? = null,
+    login: (suspend (String, String) -> TokenResponse?)? = null,
+    refresh: (suspend (String) -> TokenResponse?)? = null,
     register: suspend (String, String, String) -> UUID
 ) {
     routing {
@@ -42,5 +47,6 @@ internal fun Application.configureRoutes(
         }
         registrationRoutes(register)
         if (login != null) loginRoutes(login)
+        if (refresh != null) refreshRoutes(refresh)
     }
 }

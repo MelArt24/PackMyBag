@@ -23,9 +23,21 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 
 class AccessTokensTest {
     private val tokens = AccessTokens(testSigningConfig())
+
+    @Test
+    fun `access tokens can use a shorter lifetime and are distinct within one second`() {
+        val userId = UUID.randomUUID()
+        val issuedAt = Instant.now().truncatedTo(ChronoUnit.SECONDS)
+        val first = tokens.issue(userId, issuedAt, 120)
+        val second = tokens.issue(userId, issuedAt, 120)
+
+        assertNotEquals(first, second)
+        assertEquals(issuedAt.plusSeconds(120), tokens.verifier.verify(first).expiresAtAsInstant)
+    }
 
     @Test
     fun `access token uses HS256 and expires after 15 minutes`() {

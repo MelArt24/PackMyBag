@@ -1,5 +1,6 @@
 package com.am24.login
 
+import com.am24.auth.RefreshTokens
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.UUID
@@ -46,7 +47,7 @@ internal class LoginRepository(
         """.trimIndent()
         val createdAt = issuedAt.atOffset(ZoneOffset.UTC)
         val sessionExpiresAt = createdAt.plusDays(365)
-        val refreshExpiresAt = minOf(createdAt.plusDays(30), sessionExpiresAt)
+        val refreshExpiresAt = RefreshTokens.expiresAt(createdAt, sessionExpiresAt)
 
         dataSource.connection.use { connection ->
             connection.prepareStatement(sql).use { statement ->
