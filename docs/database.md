@@ -297,6 +297,7 @@ User XP and achievements are not reset.
 - [Project Overview](overview.md) - product requirements and business rules.
 - [System Architecture](architecture.md) - system components and interactions.
 - [PostgreSQL Schema](../database/packmybag_schema.sql) - SQL schema definition.
+- [API Reference](api.md) - HTTP endpoints and client-facing contracts.
 - [Authentication Sessions Migration](../database/migrations/002_auth_sessions.sql)
 
 This document describes the agreed database model. Schema changes must remain consistent with the application's business rules.

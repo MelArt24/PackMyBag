@@ -173,3 +173,4 @@ Additional asset classes, advanced investment features, and other extensions may
 
 - [System Architecture](architecture.md) - system components and interactions.
 - [Database Design](database.md) - database structure and persistence rules.
+- [API Reference](api.md) - HTTP endpoints and client-facing contracts.

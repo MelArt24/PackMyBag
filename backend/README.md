@@ -28,20 +28,10 @@ Set `AUTH_JWT_SIGNING_KEY` to a standard Base64 encoding of at least 32
 cryptographically random bytes before starting the backend. Use the same key
 across instances of the same deployment.
 
-`POST /auth/login` accepts up to 10 requests per minute per connection peer
-address in each backend instance. Clients connecting through the same proxy
-share its limit. Requests exceeding the limit receive `429 Too Many Requests`.
-
 To run the login persistence test, set `LOGIN_TEST_DB_JDBC_URL`,
 `LOGIN_TEST_DB_USERNAME`, and `LOGIN_TEST_DB_PASSWORD` for a PostgreSQL test
 database with the current schema in `public`. The test writes to temporary
 tables scoped to its connection.
-
-`POST /auth/refresh` accepts JSON with a `refreshToken` string and returns a
-replacement token pair in the same format as Login. The client must serialize
-refresh requests and replace its stored token pair on success. If a consumed
-token is replayed, its active session is revoked and the client must sign in
-again.
 
 The refresh persistence tests use the same test database variables. The test
 database role must be able to create schemas. Each test creates and removes
@@ -60,3 +50,8 @@ If the server starts successfully, you'll see the following output:
 2024-12-04 14:32:45.584 [main] INFO  Application - Application started in 0.303 seconds.
 2024-12-04 14:32:45.682 [main] INFO  Application - Responding at http://0.0.0.0:8080
 ```
+
+## API Documentation
+
+See the [API Reference](../docs/api.md) for endpoint definitions, request and
+response contracts, validation rules, and error handling.

@@ -8,11 +8,10 @@ The Android application provides the user interface, while the backend will mana
 
 All financial operations use virtual funds. No real trades are executed.
 
-**Current status:** The Android application and Ktor backend
-are under development. PostgreSQL integration and user
-registration are implemented. Login, token refresh,
-logout, trading operations, and cloud deployment remain
-planned.
+**Current status:** The Android application and Ktor backend are under
+development. PostgreSQL integration, user registration, login, and token
+refresh are implemented. Logout, trading operations, and cloud deployment
+remain planned.
 
 ## 2. High-Level Architecture
 
@@ -115,53 +114,22 @@ External market-data failures must not result in transactions being executed usi
 
 PackMyBag uses email and password authentication with short-lived JWT access tokens and rotating opaque refresh tokens.
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| POST | `/auth/register` | Create a user account |
-| POST | `/auth/login` | Authenticate and create a session |
-| POST | `/auth/refresh` | Rotate tokens |
-| POST | `/auth/logout` | Revoke the current session |
+Detailed endpoint definitions, request and response models, HTTP status codes,
+and client integration requirements are documented in [API Reference](api.md).
 
-**Login API contract**
-
-`POST /auth/login`
-
-Request body:
-
-| Field | Type | Required |
-|---|---|---|
-| `email` | String | Yes |
-| `password` | String | Yes |
-
-Successful response (`200 OK`):
-
-| Field | Type | Description |
-|---|---|---|
-| `accessToken` | String | Signed JWT access token |
-| `refreshToken` | String | Opaque refresh token |
-| `tokenType` | String | `Bearer` |
-| `expiresIn` | Integer | Access token lifetime in seconds |
-
-Failure responses:
-
-| Status | Reason |
-|---|---|
-| `400 Bad Request` | Invalid request body or fields |
-| `401 Unauthorized` | Invalid credentials |
-| `415 Unsupported Media Type` | Unsupported request content type |
-| `429 Too Many Requests` | Login rate limit exceeded |
-| `500 Internal Server Error` | Unexpected server failure |
-
-Email normalization must match the registration process. Passwords must be verified against the existing Argon2id password hashes without modifying the submitted password.
-
-Successful login creates an authentication session and its initial refresh token in a single database transaction.
+Passwords are verified against existing Argon2id hashes without modifying the
+submitted password. Successful login creates a session and its initial refresh
+token in a single database transaction.
 
 **Access tokens**
 
 - Format: signed JWT.
 - Lifetime: up to 15 minutes.
 - Transmitted using the `Authorization: Bearer` header.
-- Contain the user identifier, issuer, audience, issuance time, and expiration.
+- Contain `sub` (user UUID), `jti` (unique token UUID), `iss` (`packmybag`),
+  `aud` (`packmybag-api`), `iat` (issued-at time), and `exp` (expiration).
+  `jti` identifies the token, not the session; no session ID claim is currently
+  issued.
 - Are validated by the backend without persisting individual access tokens.
 - JWTs are signed using HS256.
 - The signing key must contain at least 256 bits of
@@ -202,7 +170,8 @@ All authentication requests must use HTTPS in production. Passwords, raw tokens,
 
 Invalid login credentials must produce a generic authentication failure regardless of whether the email exists.
 
-This section defines the approved authentication design. Implementation status must be tracked separately.
+Registration, login, and refresh are implemented. Logout and password-change
+session revocation remain planned.
 
 ### 4.2 Buy or Sell Operation
 
@@ -267,5 +236,6 @@ These decisions must be documented when finalized rather than assumed in advance
 
 - [Project Overview](overview.md) — product requirements and business rules.
 - [Database Design](database.md) — database schema and persistence rules.
+- [API Reference](api.md) — HTTP endpoints and client-facing contracts.
 
 This document describes the intended architecture and should be updated as implementation decisions are finalized.

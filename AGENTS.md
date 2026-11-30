@@ -27,6 +27,7 @@ Read the relevant project documentation before proposing or implementing changes
 - [Project Overview](docs/overview.md) - functional requirements and business rules.
 - [System Architecture](docs/architecture.md) - architectural responsibilities and data flows.
 - [Database Design](docs/database.md) - persistence rules and database structure.
+- [API Reference](docs/api.md) - endpoint definitions, request and response contracts, and HTTP behavior.
 - [PostgreSQL Schema](database/packmybag_schema.sql) - current SQL schema definition.
 
 Use the existing implementation to understand the current project state.
@@ -86,6 +87,10 @@ For backend development:
 - Separate API handling, business logic, persistence, and external integrations.
 - Validate inputs and handle failures explicitly.
 - Keep credentials and secrets outside source code.
+- Update `docs/api.md` whenever an API endpoint is added, modified, or removed.
+- Keep API contracts consistent with route handlers, DTOs, validation rules, and tests.
+- Clearly distinguish implemented and planned endpoints.
+- Do not duplicate detailed API contracts across multiple documentation files.
 
 Do not introduce a new architecture, framework, or major dependency without approval.
 

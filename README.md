@@ -44,6 +44,7 @@ PackMyBag/
 - [Project Overview](docs/overview.md)
 - [System Architecture](docs/architecture.md)
 - [Database Design](docs/database.md)
+- [API Reference](docs/api.md)
 - [PostgreSQL Schema](database/packmybag_schema.sql)
 
 ## Disclaimer

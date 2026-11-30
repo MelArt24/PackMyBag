@@ -1,0 +1,243 @@
+# PackMyBag - API Reference
+
+This document is the source of truth for HTTP endpoints and client-facing
+contracts. Implemented endpoints describe the current backend behavior;
+planned endpoints are not available until implemented.
+
+## 1. General Conventions
+
+- Production requests use HTTPS.
+- Authentication requests with a body use `Content-Type: application/json`.
+- JSON field names use camelCase. All fields in the request examples are
+  required strings unless stated otherwise.
+- Protected endpoints use `Authorization: Bearer <accessToken>`.
+  No protected business endpoint is currently implemented.
+- UUIDs are represented as strings. Token lifetimes are expressed in seconds.
+- API versioning and the production base URL remain to be defined.
+- Never log passwords or raw tokens.
+
+## 2. Endpoint Reference
+
+| Method | Path | Authentication | Status |
+|---|---|---|---|
+| POST | [`/auth/register`](#41-register) | None | Implemented |
+| POST | [`/auth/login`](#42-login) | Credentials in body | Implemented |
+| POST | [`/auth/refresh`](#43-refresh-token) | Refresh token in body | Implemented |
+| POST | [`/auth/logout`](#44-logout-planned) | To be defined | Planned |
+| GET | [`/`](#7-development-endpoints) | None | Development |
+| GET | [`/json/kotlinx-serialization`](#7-development-endpoints) | None | Development |
+
+## 3. Common Request and Response Models
+
+### TokenResponse
+
+Used by Login and Refresh on success (`200 OK`, JSON).
+
+```json
+{
+  "accessToken": "<signed-JWT>",
+  "refreshToken": "<opaque-refresh-token>",
+  "tokenType": "Bearer",
+  "expiresIn": 900
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `accessToken` | String | Signed JWT for protected requests |
+| `refreshToken` | String | Opaque, 43-character Base64URL token without padding |
+| `tokenType` | String | Always `Bearer` |
+| `expiresIn` | Integer (64-bit) | Access token lifetime in seconds, at most 900 |
+
+On refresh, `expiresIn` can be smaller than 900 near absolute session
+expiration. Both Login and Refresh set `Cache-Control: no-store`.
+
+See [System Architecture](architecture.md#41-authentication) for JWT
+claims, token lifetimes, security and session management.
+
+### Shared credential validation
+
+- Email is normalized using `trim().lowercase()`, limited to 320 characters
+  with a local part of 1–64 characters, and validated against the backend's
+  email pattern (ASCII local part and dotted domain).
+- Password length is 8–128 Unicode code points. Passwords are not trimmed
+  or otherwise normalized.
+- JSON deserialization uses kotlinx.serialization; malformed bodies,
+  missing required fields or incompatible field types are rejected.
+
+## 4. Authentication
+
+### 4.1 Register
+
+`POST /auth/register`
+
+Creates a user account and its progression record atomically.
+No access token, refresh token or investment simulation is created.
+
+Request:
+
+```json
+{
+  "nickname": "Investor",
+  "email": "user@example.com",
+  "password": "ExamplePassword123"
+}
+```
+
+Nickname must contain 2–50 Unicode code points after trimming ordinary
+spaces and must not contain U+0000. Email and password follow the shared
+credential validation rules.
+
+Success: `201 Created`
+
+```json
+{
+  "id": "550e8400-e29b-41d4-a716-446655440000"
+}
+```
+
+| Status | Response body |
+|---|---|
+| 201 | JSON object containing the user UUID as `id` |
+| 400 | `{"error":"Invalid registration JSON"}` |
+| 400 | `{"error":"Invalid field","field":"nickname"}` (or `email`, `password`) |
+| 409 | `{"error":"Email is already registered"}` |
+| 415 | No application-defined JSON body |
+| 500 | Plain text; see [Error Handling](#5-error-handling) |
+
+### 4.2 Login
+
+`POST /auth/login`
+
+Validates credentials and creates an independent session and its initial
+refresh token in a single database transaction. No access token is required
+in the request.
+
+Request:
+
+```json
+{
+  "email": "user@example.com",
+  "password": "ExamplePassword123"
+}
+```
+
+Email and password follow the shared credential validation rules.
+Success: `200 OK` with [TokenResponse](#tokenresponse).
+Response header: `Cache-Control: no-store`.
+
+| Status | Response body |
+|---|---|
+| 200 | TokenResponse |
+| 400 | `{"error":"Invalid login JSON"}` |
+| 400 | `{"error":"Invalid field","field":"email"}` (or `password`) |
+| 401 | `{"error":"Invalid credentials"}` |
+| 415 | No application-defined JSON body |
+| 429 | No application-defined JSON body; `Retry-After: 60` |
+| 500 | Plain text; see [Error Handling](#5-error-handling) |
+
+Unknown email and incorrect password produce the same authentication
+failure. See [Rate Limiting](#6-rate-limiting).
+
+### 4.3 Refresh Token
+
+`POST /auth/refresh`
+
+Rotates the refresh token and issues a new access token within the existing
+session. No access token or Authorization header is required.
+
+Request:
+
+```json
+{
+  "refreshToken": "<current-refresh-token>"
+}
+```
+
+The refresh token must match `[A-Za-z0-9_-]{43}` exactly; whitespace
+is not trimmed.
+
+Success: `200 OK` with [TokenResponse](#tokenresponse).
+Response header: `Cache-Control: no-store`.
+
+| Status | Response body |
+|---|---|
+| 200 | Replacement TokenResponse |
+| 400 | `{"error":"Invalid refresh JSON"}` |
+| 400 | `{"error":"Invalid field","field":"refreshToken"}` |
+| 401 | `{"error":"Invalid refresh token"}` |
+| 415 | No application-defined JSON body |
+| 500 | Plain text; see [Error Handling](#5-error-handling) |
+
+Client behavior:
+
+- Securely replace both stored tokens after successful rotation.
+- Serialize refresh requests; do not send the same refresh token concurrently.
+- Unknown tokens, expired unused tokens, expired or revoked sessions, and
+  consumed-token reuse return the same generic 401 response.
+- Reuse of a consumed token revokes its still-active session, even if that
+  consumed token has expired.
+- On 401, discard the invalid token pair and require login again.
+- If a refresh response is lost after rotation commits, retrying the old token
+  can revoke the session. Reauthentication may be required.
+
+### 4.4 Logout (Planned)
+
+`POST /auth/logout` is planned but not implemented.
+
+Purpose: revoke the current authentication session and clear client-side
+tokens. Request, response, authentication requirements and HTTP status codes
+will be defined before implementation.
+
+## 5. Error Handling
+
+The current API does not use a universal error envelope.
+
+- Malformed JSON and invalid fields return JSON with an `error` string
+  and, for field validation failures, a `field` string.
+- Authentication failures and duplicate email errors return JSON with
+  an `error` string.
+- 415 and 429 do not define a JSON error model; clients must handle the
+  HTTP status without relying on a body.
+- Unhandled failures return `500 Internal Server Error` with the plain-text
+  body `500: Internal server error`.
+
+Clients should handle unexpected response bodies and transport failures
+without assuming that every error is JSON.
+
+## 6. Rate Limiting
+
+The current Login rate limiter is in-memory, synchronized and instance-local.
+
+| Parameter | Current behavior |
+|---|---|
+| Endpoint | `POST /auth/login` |
+| Limit | 10 requests per connection peer address |
+| Window | Fixed, shared 60-second window |
+| Address source | Connection peer address (not forwarded client IP) |
+| Capacity | Up to 10,000 distinct addresses per window |
+| Rejected requests | `429 Too Many Requests`, `Retry-After: 60` |
+
+All Login requests count before content-type or credential validation.
+Once address capacity is reached, requests from new addresses are rejected
+until the window resets. Clients behind a shared proxy may share a limit.
+Limits are not shared between backend instances; distributed rate limiting
+and trusted proxy handling are future decisions. Register and Refresh
+currently have no dedicated rate limiter.
+
+## 7. Development Endpoints
+
+These unauthenticated Ktor Generator routes are temporary and are not
+production health checks.
+
+| Method | Path | Success response (200 OK) |
+|---|---|---|
+| GET | `/` | Plain text: `Hello, World!` |
+| GET | `/json/kotlinx-serialization` | JSON: `{"hello":"world"}` |
+
+## 8. Related Documentation
+
+- [Project Overview](overview.md)
+- [System Architecture](architecture.md)
+- [Database Design](database.md)
+- [Backend setup and tests](../backend/README.md)
