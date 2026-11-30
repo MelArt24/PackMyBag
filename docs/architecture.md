@@ -9,9 +9,8 @@ The Android application provides the user interface, while the backend will mana
 All financial operations use virtual funds. No real trades are executed.
 
 **Current status:** The Android application and Ktor backend are under
-development. PostgreSQL integration, user registration, login, and token
-refresh are implemented. Logout, trading operations, and cloud deployment
-remain planned.
+development. PostgreSQL integration, registration, login, token refresh, and
+logout are implemented. Trading operations and cloud deployment remain planned.
 
 ## 2. High-Level Architecture
 
@@ -127,9 +126,9 @@ token in a single database transaction.
 - Lifetime: up to 15 minutes.
 - Transmitted using the `Authorization: Bearer` header.
 - Contain `sub` (user UUID), `jti` (unique token UUID), `iss` (`packmybag`),
-  `aud` (`packmybag-api`), `iat` (issued-at time), and `exp` (expiration).
-  `jti` identifies the token, not the session; no session ID claim is currently
-  issued.
+  `aud` (`packmybag-api`), `iat` (issued-at time), `exp` (expiration), and
+  `sid` (authentication session UUID). Rotation keeps the same `sid` and
+  issues a new `jti`.
 - Are validated by the backend without persisting individual access tokens.
 - JWTs are signed using HS256.
 - The signing key must contain at least 256 bits of
@@ -154,7 +153,8 @@ token in a single database transaction.
 1. Successful login creates an independent authentication session and issues a token pair.
 2. Refresh requests validate the session and atomically consume the current refresh token before issuing a new token pair.
 3. Reuse of a consumed refresh token revokes the associated session.
-4. Logout revokes the current session and clears client-side tokens.
+4. Logout revokes the current session. Logout and refresh serialize on the
+   same session row lock. The client clears its session tokens after logout.
 5. Password changes revoke all sessions belonging to the user.
 6. Expired or revoked sessions require reauthentication.
 
@@ -162,7 +162,8 @@ Sessions have a maximum lifetime of 365 days. Token expiration must not exceed t
 
 Multiple concurrent sessions per user are supported. Simulation resets do not affect authentication sessions.
 
-Previously issued access tokens may remain valid until their expiration after session revocation.
+Previously issued access tokens remain valid until their expiration after
+session revocation.
 
 The Android client must serialize refresh requests to avoid unintended token reuse. Under strict rotation, a lost refresh response may require reauthentication.
 
@@ -170,8 +171,8 @@ All authentication requests must use HTTPS in production. Passwords, raw tokens,
 
 Invalid login credentials must produce a generic authentication failure regardless of whether the email exists.
 
-Registration, login, and refresh are implemented. Logout and password-change
-session revocation remain planned.
+Registration, login, refresh, and logout are implemented. Password-change
+session revocation remains planned.
 
 ### 4.2 Buy or Sell Operation
 

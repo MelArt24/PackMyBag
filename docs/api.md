@@ -23,7 +23,7 @@ planned endpoints are not available until implemented.
 | POST | [`/auth/register`](#41-register) | None | Implemented |
 | POST | [`/auth/login`](#42-login) | Credentials in body | Implemented |
 | POST | [`/auth/refresh`](#43-refresh-token) | Refresh token in body | Implemented |
-| POST | [`/auth/logout`](#44-logout-planned) | To be defined | Planned |
+| POST | [`/auth/logout`](#44-logout) | Bearer access token | Implemented |
 | GET | [`/`](#7-development-endpoints) | None | Development |
 | GET | [`/json/kotlinx-serialization`](#7-development-endpoints) | None | Development |
 
@@ -181,13 +181,28 @@ Client behavior:
 - If a refresh response is lost after rotation commits, retrying the old token
   can revoke the session. Reauthentication may be required.
 
-### 4.4 Logout (Planned)
+### 4.4 Logout
 
-`POST /auth/logout` is planned but not implemented.
+`POST /auth/logout`
 
-Purpose: revoke the current authentication session and clear client-side
-tokens. Request, response, authentication requirements and HTTP status codes
-will be defined before implementation.
+Send `Authorization: Bearer <accessToken>` with an empty request body.
+The signed `sid` claim identifies the session and `sub` identifies its owner.
+
+| Status | Result |
+|---|---|
+| 204 | Empty body. The session was revoked or was already revoked, expired, or absent. |
+| 401 | Missing, expired, or invalid access token, or missing or invalid `sid`. Check `WWW-Authenticate` for the Bearer challenge. |
+| 500 | Plain text. See [Error Handling](#5-error-handling). |
+
+Logout revokes only the identified session. Its refresh tokens can no longer
+be used after revocation commits. Previously issued access tokens remain
+valid until expiration. If refresh commits first, logout also invalidates the
+replacement refresh token.
+
+After a 204 response, clear the local token pair and discard any late
+refresh response for that session. An older access token without `sid`
+can still be used on other protected routes until it expires. Refresh with
+a valid refresh token to obtain an access token with `sid` before logout.
 
 ## 5. Error Handling
 
@@ -195,8 +210,9 @@ The current API does not use a universal error envelope.
 
 - Malformed JSON and invalid fields return JSON with an `error` string
   and, for field validation failures, a `field` string.
-- Authentication failures and duplicate email errors return JSON with
-  an `error` string.
+- Login and refresh credential failures and duplicate email errors return
+  JSON with an `error` string. Logout authentication failures return a
+  Bearer challenge.
 - 415 and 429 do not define a JSON error model; clients must handle the
   HTTP status without relying on a body.
 - Unhandled failures return `500 Internal Server Error` with the plain-text
