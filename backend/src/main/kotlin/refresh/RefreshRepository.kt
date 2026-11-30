@@ -11,7 +11,7 @@ internal class RefreshRepository(private val dataSource: DataSource) {
     fun rotate(
         currentHash: String,
         replacementHash: String,
-        issueTokens: (UUID, OffsetDateTime, OffsetDateTime) -> TokenResponse?
+        issueTokens: (UUID, UUID, OffsetDateTime, OffsetDateTime) -> TokenResponse?
     ): TokenResponse? = dataSource.connection.use {
         connection ->
             connection.transactionIsolation = Connection.TRANSACTION_READ_COMMITTED
@@ -39,7 +39,7 @@ internal class RefreshRepository(private val dataSource: DataSource) {
         connection: Connection,
         currentHash: String,
         replacementHash: String,
-        issueTokens: (UUID, OffsetDateTime, OffsetDateTime) -> TokenResponse?
+        issueTokens: (UUID, UUID, OffsetDateTime, OffsetDateTime) -> TokenResponse?
     ): TokenResponse? {
         val lockSql = """
             SELECT s.id, s.user_id, s.expires_at, s.revoked_at
@@ -91,7 +91,7 @@ internal class RefreshRepository(private val dataSource: DataSource) {
         }
         if (!now.isBefore(token.expiresAt)) return null
 
-        val response = issueTokens(session.userId, now, session.expiresAt) ?: return null
+        val response = issueTokens(session.userId, session.id, now, session.expiresAt) ?: return null
         connection.prepareStatement("UPDATE refresh_tokens SET used_at = ? WHERE id = ?").use { statement ->
             statement.setObject(1, now)
             statement.setObject(2, token.id)

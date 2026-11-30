@@ -5,6 +5,8 @@ import com.am24.auth.RefreshTokens
 import com.am24.auth.TokenResponse
 import com.am24.login.LoginRepository
 import com.am24.login.testSigningConfig
+import com.am24.logout.LogoutRepository
+import com.am24.logout.LogoutService
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import kotlinx.coroutines.async
@@ -34,6 +36,7 @@ class RefreshDatabaseTest {
         assertNotEquals(original, response.refreshToken)
         val jwt = accessTokens.verifier.verify(response.accessToken)
         assertEquals(userId.toString(), jwt.subject)
+        assertEquals(sessionId.toString(), jwt.getClaim("sid").asString())
         assertEquals(expiry, jwt.expiresAtAsInstant)
         assertEquals(jwt.expiresAtAsInstant.epochSecond - jwt.issuedAtAsInstant.epochSecond, response.expiresIn)
         assertEquals(expiry, timestamp(
@@ -78,7 +81,7 @@ class RefreshDatabaseTest {
         val (original, _) = startSession()
         val hash = RefreshTokens.hash(original)
         val error = assertFailsWith<SQLException> {
-            repository.rotate(hash, hash) { _, _, _ ->
+            repository.rotate(hash, hash) { _, _, _, _ ->
                 TokenResponse("access", "replacement", "Bearer", 900)
             }
         }
@@ -98,6 +101,35 @@ class RefreshDatabaseTest {
         val successful = results.filterNotNull().single()
         assertNotNull(timestamp("SELECT revoked_at FROM auth_sessions WHERE id = '$sessionId'"))
         assertNull(runBlocking { service.refresh(successful.refreshToken) })
+    }
+
+    @Test
+    fun `logout is idempotent and revokes only its own session`() = withDatabase {
+        val (original, sessionId) = startSession()
+        val (independent, _) = startSession()
+        runBlocking {
+            val rotated = assertNotNull(service.refresh(original))
+            logout.logout(userId, sessionId)
+            val revokedAt = assertNotNull(timestamp("SELECT revoked_at FROM auth_sessions WHERE id = '$sessionId'"))
+            logout.logout(userId, sessionId)
+            assertEquals(revokedAt, timestamp("SELECT revoked_at FROM auth_sessions WHERE id = '$sessionId'"))
+            assertNull(service.refresh(rotated.refreshToken))
+            assertNotNull(service.refresh(independent))
+            accessTokens.verifier.verify(rotated.accessToken)
+        }
+    }
+
+    @Test
+    fun `concurrent refresh cannot leave a usable token after logout`() = withDatabase {
+        val (original, sessionId) = startSession()
+        runBlocking {
+            val refresh = async { service.refresh(original) }
+            val revoke = async { logout.logout(userId, sessionId) }
+            val rotated = refresh.await()
+            revoke.await()
+            assertNotNull(timestamp("SELECT revoked_at FROM auth_sessions WHERE id = '$sessionId'"))
+            assertNull(service.refresh(rotated?.refreshToken ?: original))
+        }
     }
 
     private fun withDatabase(test: Fixture.() -> Unit) {
@@ -137,6 +169,7 @@ class RefreshDatabaseTest {
         val accessTokens = AccessTokens(testSigningConfig())
         val repository = RefreshRepository(pool)
         val service = RefreshService(repository, accessTokens)
+        val logout = LogoutService(LogoutRepository(pool))
 
         fun startSession(createdAt: Instant = Instant.now()): Pair<String, UUID> {
             val token = RefreshTokens.generate()

@@ -69,7 +69,10 @@ class RefreshRouteTest {
         application {
             configureSerialization()
             configureStatusPages()
-            configureRoutes(refresh = refresh) { _, _, _ -> error("Registration is not part of this test") }
+            configureRoutes(
+                refresh = refresh,
+                register = { _, _, _ -> error("Registration is not part of this test") }
+            )
         }
     }
 }

@@ -31,31 +31,34 @@ class AccessTokensTest {
     @Test
     fun `access tokens can use a shorter lifetime and are distinct within one second`() {
         val userId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
         val issuedAt = Instant.now().truncatedTo(ChronoUnit.SECONDS)
-        val first = tokens.issue(userId, issuedAt, 120)
-        val second = tokens.issue(userId, issuedAt, 120)
+        val first = tokens.issue(userId, sessionId, issuedAt, 120)
+        val second = tokens.issue(userId, sessionId, issuedAt, 120)
 
-        assertNotEquals(first, second)
+        assertNotEquals(tokens.verifier.verify(first).id, tokens.verifier.verify(second).id)
         assertEquals(issuedAt.plusSeconds(120), tokens.verifier.verify(first).expiresAtAsInstant)
     }
 
     @Test
     fun `access token uses HS256 and expires after 15 minutes`() {
         val userId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
         val issuedAt = Instant.now().truncatedTo(ChronoUnit.SECONDS)
-        val token = tokens.verifier.verify(tokens.issue(userId, issuedAt))
+        val token = tokens.verifier.verify(tokens.issue(userId, sessionId, issuedAt))
 
         assertEquals("HS256", token.algorithm)
         assertEquals(userId.toString(), token.subject)
+        assertEquals(sessionId.toString(), token.getClaim("sid").asString())
         assertEquals("packmybag", token.issuer)
         assertEquals(listOf("packmybag-api"), token.audience)
         assertEquals(issuedAt, token.issuedAtAsInstant)
         assertEquals(issuedAt.plusSeconds(900), token.expiresAtAsInstant)
         assertFailsWith<JWTVerificationException> {
-            tokens.verifier.verify(tokens.issue(userId, issuedAt.minusSeconds(901)))
+            tokens.verifier.verify(tokens.issue(userId, sessionId, issuedAt.minusSeconds(901)))
         }
         assertFailsWith<JWTVerificationException> {
-            AccessTokens(testSigningConfig(2)).verifier.verify(tokens.issue(userId, issuedAt))
+            AccessTokens(testSigningConfig(2)).verifier.verify(tokens.issue(userId, sessionId, issuedAt))
         }
     }
 
@@ -86,7 +89,7 @@ class AccessTokensTest {
         }
 
         val now = Instant.now()
-        val validToken = tokens.issue(UUID.randomUUID(), now)
+        val validToken = tokens.issue(UUID.randomUUID(), UUID.randomUUID(), now)
         val invalidSubjectToken = JWT.create()
             .withSubject("invalid-user-id")
             .withIssuer("packmybag")

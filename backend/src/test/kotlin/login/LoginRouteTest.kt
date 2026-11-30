@@ -104,7 +104,10 @@ class LoginRouteTest {
         application {
             configureSerialization()
             configureStatusPages()
-            configureRoutes(login) { _, _, _ -> error("Registration is not part of this test") }
+            configureRoutes(
+                login = login,
+                register = { _, _, _ -> error("Registration is not part of this test") }
+            )
         }
     }
 }

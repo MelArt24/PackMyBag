@@ -35,7 +35,7 @@ internal class LoginRepository(
         userId: UUID,
         refreshTokenHash: String,
         issuedAt: Instant
-    ) {
+    ): UUID {
         val sql = """
             WITH new_session AS (
                 INSERT INTO auth_sessions (user_id, created_at, expires_at)
@@ -44,12 +44,13 @@ internal class LoginRepository(
             )
             INSERT INTO refresh_tokens (session_id, token_hash, created_at, expires_at)
             SELECT id, ?, ?, ? FROM new_session
+            RETURNING session_id
         """.trimIndent()
         val createdAt = issuedAt.atOffset(ZoneOffset.UTC)
         val sessionExpiresAt = createdAt.plusDays(365)
         val refreshExpiresAt = RefreshTokens.expiresAt(createdAt, sessionExpiresAt)
 
-        dataSource.connection.use { connection ->
+        return dataSource.connection.use { connection ->
             connection.prepareStatement(sql).use { statement ->
                 statement.setObject(1, userId)
                 statement.setObject(2, createdAt)
@@ -57,7 +58,11 @@ internal class LoginRepository(
                 statement.setString(4, refreshTokenHash)
                 statement.setObject(5, createdAt)
                 statement.setObject(6, refreshExpiresAt)
-                check(statement.executeUpdate() == 1) { "Expected one initial refresh token" }
+
+                statement.executeQuery().use { result ->
+                    check(result.next())
+                    result.getObject("session_id", UUID::class.java)
+                }
             }
         }
     }

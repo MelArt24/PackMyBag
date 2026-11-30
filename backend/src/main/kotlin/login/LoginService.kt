@@ -31,15 +31,16 @@ internal class LoginService(
         val issuedAt = Instant.now().truncatedTo(ChronoUnit.SECONDS)
         val refreshToken = RefreshTokens.generate()
         val refreshTokenHash = RefreshTokens.hash(refreshToken)
-        val accessToken = accessTokens.issue(credentials.userId, issuedAt)
 
-        withContext(Dispatchers.IO) {
+        val sessionId = withContext(Dispatchers.IO) {
             repository.createSession(
                 credentials.userId,
                 refreshTokenHash,
                 issuedAt
             )
         }
+
+        val accessToken = accessTokens.issue(credentials.userId, sessionId, issuedAt)
 
         return TokenResponse(
             accessToken,

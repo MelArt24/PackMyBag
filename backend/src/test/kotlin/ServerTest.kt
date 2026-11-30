@@ -13,7 +13,7 @@ class ServerTest {
     @Test
     fun `test root endpoint`() = testApplication {
         application {
-            configureRoutes { _, _, _ -> error("Registration is not part of this test") }
+            configureRoutes(register = { _, _, _ -> error("Registration is not part of this test") })
         }
         assertEquals(HttpStatusCode.OK, client.get("/").status)
     }

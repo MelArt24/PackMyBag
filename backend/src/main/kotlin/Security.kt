@@ -24,8 +24,14 @@ internal class AccessTokens(config: ApplicationConfig) {
         .withClaimPresence("exp")
         .build()
 
-    fun issue(userId: UUID, issuedAt: Instant, lifetimeSeconds: Long = LIFETIME_SECONDS): String = JWT.create()
+    fun issue(
+        userId: UUID,
+        sessionId: UUID,
+        issuedAt: Instant,
+        lifetimeSeconds: Long = LIFETIME_SECONDS
+    ): String = JWT.create()
         .withSubject(userId.toString())
+        .withClaim("sid", sessionId.toString())
         .withJWTId(UUID.randomUUID().toString())
         .withIssuer(issuer)
         .withAudience(audience)

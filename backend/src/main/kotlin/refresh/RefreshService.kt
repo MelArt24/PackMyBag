@@ -16,13 +16,13 @@ internal class RefreshService(
         repository.rotate(
             RefreshTokens.hash(currentToken),
             RefreshTokens.hash(replacement)
-        ) { userId, now, expiresAt ->
+        ) { userId, sessionId, now, expiresAt ->
             val issuedAt = now.toInstant().truncatedTo(ChronoUnit.SECONDS)
             val remainingSeconds = expiresAt.toEpochSecond() - issuedAt.epochSecond
             val lifetime = minOf(remainingSeconds, AccessTokens.LIFETIME_SECONDS)
             if (lifetime <= 0) return@rotate null
 
-            val accessToken = accessTokens.issue(userId, issuedAt, lifetime)
+            val accessToken = accessTokens.issue(userId, sessionId, issuedAt, lifetime)
 
             TokenResponse(
                 accessToken,

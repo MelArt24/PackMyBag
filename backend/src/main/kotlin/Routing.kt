@@ -5,6 +5,9 @@ import com.am24.database.createDatabasePool
 import com.am24.login.LoginRepository
 import com.am24.login.LoginService
 import com.am24.login.loginRoutes
+import com.am24.logout.LogoutRepository
+import com.am24.logout.LogoutService
+import com.am24.logout.logoutRoutes
 import com.am24.refresh.RefreshRepository
 import com.am24.refresh.RefreshService
 import com.am24.refresh.refreshRoutes
@@ -29,14 +32,16 @@ fun Application.configureRouting() {
     val registrationService = RegistrationService(repository)
     val loginService = LoginService(LoginRepository(pool), accessTokens)
     val refreshService = RefreshService(RefreshRepository(pool), accessTokens)
+    val logoutService = LogoutService(LogoutRepository(pool))
 
-    configureRoutes(loginService::login, refreshService::refresh, registrationService::register)
+    configureRoutes(loginService::login, refreshService::refresh, registrationService::register, logoutService::logout)
 }
 
 internal fun Application.configureRoutes(
     login: (suspend (String, String) -> TokenResponse?)? = null,
     refresh: (suspend (String) -> TokenResponse?)? = null,
-    register: suspend (String, String, String) -> UUID
+    register: suspend (String, String, String) -> UUID,
+    logout: (suspend (UUID, UUID) -> Unit)? = null,
 ) {
     routing {
         get("/") {
@@ -48,5 +53,6 @@ internal fun Application.configureRoutes(
         registrationRoutes(register)
         if (login != null) loginRoutes(login)
         if (refresh != null) refreshRoutes(refresh)
+        if (logout != null) logoutRoutes(logout)
     }
 }
