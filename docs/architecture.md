@@ -41,10 +41,24 @@ Responsibilities:
 - Display screens and navigation.
 - Collect and validate user input.
 - Present portfolio, holdings, market data, and transaction history.
-- Send authenticated requests to the backend.
+- Register users, sign in, refresh sessions, and revoke the current session
+  through the backend. See [Android authentication setup](android-auth.md).
 - Handle loading, error, and unavailable-data states.
 
 The Android client must not be the authoritative source for balances, holdings, or completed transactions.
+
+The Android app is a single Gradle module, `:app`. Under
+`com.am24.packmybag`, authentication is organized into these packages:
+
+| Package | Responsibility |
+|---|---|
+| `presentation.auth` | Compose sign-in and registration screens and `AuthViewModel` |
+| `domain` | `AuthRepository` interface and authentication state and error types |
+| `data.auth` | HTTP client, repository implementation, and encrypted refresh-token storage |
+| `navigation` | Selects the navigation graph based on session state |
+
+`MainActivity` creates the data-layer dependencies and passes the
+repository to `AuthViewModel` through a ViewModel factory.
 
 ### 3.2 Backend Service
 
@@ -167,6 +181,14 @@ session revocation.
 
 The Android client must serialize refresh requests to avoid unintended token reuse. Under strict rotation, a lost refresh response may require reauthentication.
 
+Android uses a ViewModel and a domain repository interface for authentication.
+The data layer owns HTTP requests, token rotation, and secure storage. The
+access token stays in memory. The refresh token is encrypted using an Android
+Keystore key and stored in the app's no-backup directory, scoped to the
+configured API URL. Android restores the session with a refresh on cold
+start and refreshes near access-token expiry when returning to the
+foreground or before logout.
+
 All authentication requests must use HTTPS in production. Passwords, raw tokens, and signing secrets must never be written to logs.
 
 Invalid login credentials must produce a generic authentication failure regardless of whether the email exists.
@@ -229,7 +251,7 @@ Monitoring, backup policies, deployment automation, and infrastructure capacity 
 - Background jobs for portfolio snapshots and market-data updates.
 - Neon database backup, recovery, and connection management policies.
 - Monitoring, logging, and deployment automation.
-- Android application architecture beyond the existing UI structure.
+- Android architecture for future portfolio and trading integrations.
 
 These decisions must be documented when finalized rather than assumed in advance.
 
