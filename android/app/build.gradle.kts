@@ -4,6 +4,15 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+val authBaseUrl = providers.gradleProperty("PACKMYBAG_API_BASE_URL")
+
+fun buildConfigString(value: String): String =
+    "\"${value
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")}\""
+
 android {
     namespace = "com.am24.packmybag"
     compileSdk {
@@ -21,7 +30,23 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField(
+                "String",
+                "AUTH_BASE_URL",
+                buildConfigString(
+                    authBaseUrl.getOrElse("http://10.0.2.2:8080")
+                )
+            )
+        }
         release {
+            buildConfigField(
+                "String",
+                "AUTH_BASE_URL",
+                buildConfigString(
+                    authBaseUrl.getOrElse("")
+                )
+            )
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
@@ -34,6 +59,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -46,6 +72,8 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.ktx)
 
     // Jetpack Compose Integration of Navigation
     implementation(libs.androidx.navigation.compose)

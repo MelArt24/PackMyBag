@@ -1,4 +1,4 @@
-package com.am24.packmybag.presentation
+package com.am24.packmybag.presentation.auth
 
 import androidx.compose.animation.animateColor
 import androidx.compose.animation.core.RepeatMode
@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
@@ -49,15 +50,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.am24.packmybag.R
+import com.am24.packmybag.presentation.AuthFeedback
 import com.am24.packmybag.ui.theme.CodaFontFamily
 import com.am24.packmybag.ui.theme.lightBlue
 
 @Composable
-fun RegistrationScreen(
+internal fun RegistrationScreen(
+    authState: AuthUiState,
     modifier: Modifier = Modifier,
-    onSignUp: () -> Unit,
+    onSignUp: (String, String, String) -> Unit,
     onNavigateToSignInScreen: () -> Unit,
 ) {
+    val nickname = rememberTextFieldState()
+    val email = rememberTextFieldState()
+    val password = remember { TextFieldState() }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -74,13 +80,23 @@ fun RegistrationScreen(
         ) {
             SignUpText()
             Spacer(modifier = Modifier.height(12.dp))
-            RegistrationNicknameField()
+            RegistrationNicknameField(nickname)
             Spacer(modifier = Modifier.height(12.dp))
-            RegistrationEmailField()
+            RegistrationEmailField(email)
             Spacer(modifier = Modifier.height(12.dp))
-            RegistrationPasswordField()
+            RegistrationPasswordField(password)
             Spacer(modifier = Modifier.height(16.dp))
-            SignUpButton(onClick = onSignUp)
+            SignUpButton(
+                onClick = {
+                    onSignUp(
+                        nickname.text.toString(),
+                        email.text.toString(),
+                        password.text.toString()
+                    )
+                },
+                enabled = !authState.busy,
+            )
+            AuthFeedback(authState)
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -88,7 +104,10 @@ fun RegistrationScreen(
                 text = stringResource(R.string.yes_account),
                 style = MaterialTheme.typography.bodyMedium
             )
-            TextButton(onClick = onNavigateToSignInScreen) {
+            TextButton(
+                onClick = onNavigateToSignInScreen,
+                enabled = !authState.busy
+            ) {
                 Text(
                     text = stringResource(R.string.sign_in),
                     color = lightBlue
@@ -116,8 +135,7 @@ fun SignUpText() {
 }
 
 @Composable
-fun RegistrationNicknameField() {
-    val state = rememberTextFieldState()
+private fun RegistrationNicknameField(state: TextFieldState) {
 
     OutlinedTextField(
         state = state,
@@ -141,8 +159,7 @@ fun RegistrationNicknameField() {
 }
 
 @Composable
-fun RegistrationEmailField() {
-    val state = rememberTextFieldState()
+private fun RegistrationEmailField(state: TextFieldState) {
 
     OutlinedTextField(
         state = state,
@@ -165,8 +182,7 @@ fun RegistrationEmailField() {
 }
 
 @Composable
-fun RegistrationPasswordField() {
-    val state = rememberTextFieldState()
+private fun RegistrationPasswordField(state: TextFieldState) {
     var passwordVisible by remember { mutableStateOf(false) }
     var isFocused by remember { mutableStateOf(false) }
 
@@ -218,8 +234,9 @@ fun RegistrationPasswordField() {
 }
 
 @Composable
-fun SignUpButton(
+private fun SignUpButton(
     onClick: () -> Unit,
+    enabled: Boolean,
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(16.dp)
@@ -248,6 +265,7 @@ fun SignUpButton(
 
     Button(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier
             .widthIn(max = 320.dp)
             .fillMaxWidth()

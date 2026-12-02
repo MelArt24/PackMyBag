@@ -134,4 +134,17 @@
     <string name="navigation_profile">Profile</string>
     <string name="yes_account">Already have an account?</string>
     <string name="sign_in">Sign In</string>
+    <string name="auth_registered">Account created. Sign in to continue.</string>
+    <string name="auth_invalid_email">Enter a valid email address.</string>
+    <string name="auth_invalid_password">Use a password with 8 to 128 characters.</string>
+    <string name="auth_invalid_nickname">Use a nickname with 2 to 50 characters.</string>
+    <string name="auth_invalid_request">Check your information and try again.</string>
+    <string name="auth_invalid_credentials">The email or password is incorrect.</string>
+    <string name="auth_email_taken">This email is already registered.</string>
+    <string name="auth_rate_limited">Too many attempts. Try again in a minute.</string>
+    <string name="auth_connection_error">Could not reach the server. Check your connection and try again.</string>
+    <string name="auth_service_error">The server could not complete the request. Try again later.</string>
+    <string name="auth_session_expired">Your session has expired. Sign in again.</string>
+    <string name="auth_storage_error">Could not access secure session storage.</string>
+    <string name="auth_configuration_error">The server address is missing or invalid.</string>
 </resources>

@@ -1,4 +1,4 @@
-﻿package com.am24.packmybag.presentation
+package com.am24.packmybag.presentation
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -32,6 +32,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.am24.packmybag.R
+import com.am24.packmybag.presentation.auth.AuthUiState
 import com.am24.packmybag.ui.theme.CodaFontFamily
 import com.am24.packmybag.ui.theme.PackMyBagTheme
 import com.am24.packmybag.ui.theme.lightBlue
@@ -40,10 +41,11 @@ import java.text.NumberFormat
 import java.util.Locale
 
 @Composable
-fun ProfileScreen(
+internal fun ProfileScreen(
     onNavigateToSettings: () -> Unit,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
+    authState: AuthUiState = AuthUiState(),
 ) {
     val money = remember { NumberFormat.getCurrencyInstance(Locale.US) }
     val account = demoProfile
@@ -167,11 +169,13 @@ fun ProfileScreen(
             }
             TextButton(
                 onClick = onExit,
+                enabled = !authState.busy,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFE59A9F))
             ) {
                 Text(stringResource(R.string.profile_exit))
             }
+            AuthFeedback(authState)
         }
     }
 }

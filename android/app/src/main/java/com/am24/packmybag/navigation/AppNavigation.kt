@@ -1,6 +1,8 @@
 package com.am24.packmybag.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
@@ -14,9 +16,8 @@ import com.am24.packmybag.presentation.MainScreen
 import com.am24.packmybag.presentation.MilestonesScreen
 import com.am24.packmybag.presentation.PortfolioScreen
 import com.am24.packmybag.presentation.ProfileScreen
-import com.am24.packmybag.presentation.RegistrationScreen
 import com.am24.packmybag.presentation.SettingsScreen
-import com.am24.packmybag.presentation.SignInScreen
+import com.am24.packmybag.presentation.auth.AuthUiState
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -53,39 +54,20 @@ object Profile
 object Settings
 
 @Composable
-fun AppNavigation(
+internal fun AppNavigation(
     navController: NavHostController,
     onNavigate: (Any) -> Unit,
-    modifier: Modifier = Modifier
+    authState: AuthUiState,
+    onSignOut: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val profileAuthState by rememberUpdatedState(authState)
+
     NavHost(
         navController = navController,
-        startDestination = SignIn,
+        startDestination = Main,
         modifier = modifier,
     ) {
-        composable<Registration> {
-            RegistrationScreen(
-                onNavigateToSignInScreen = { navController.navigate(SignIn) },
-                modifier = modifier,
-                onSignUp = {
-                    navController.navigate(Main) {
-                        popUpTo<Registration> { inclusive = true }
-                        launchSingleTop = true
-                    }
-                }
-            )
-        }
-        composable<SignIn> {
-            SignInScreen(
-                onSignIn = {
-                    navController.navigate(Main) {
-                        popUpTo<SignIn> { inclusive = true }
-                        launchSingleTop = true
-                    }
-                },
-                onNavigateToRegistrationScreen = { navController.navigate(Registration) }
-            )
-        }
         composable<ChooseSumToInvest> {
             ChooseSumToInvestScreen()
         }
@@ -136,12 +118,8 @@ fun AppNavigation(
         composable<Profile> {
             ProfileScreen(
                 onNavigateToSettings = { navController.navigate(Settings) },
-                onExit = {
-                    navController.navigate(SignIn) {
-                        popUpTo(navController.graph.id) { inclusive = true }
-                        launchSingleTop = true
-                    }
-                }
+                onExit = onSignOut,
+                authState = profileAuthState,
             )
         }
         composable<Settings> {

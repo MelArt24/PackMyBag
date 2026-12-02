@@ -1,4 +1,4 @@
-package com.am24.packmybag.presentation
+package com.am24.packmybag.presentation.auth
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Button
@@ -51,13 +52,17 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import com.am24.packmybag.presentation.AuthFeedback
 
 @Composable
-fun SignInScreen(
+internal fun SignInScreen(
+    authState: AuthUiState,
     modifier: Modifier = Modifier,
-    onSignIn: () -> Unit,
+    onSignIn: (String, String) -> Unit,
     onNavigateToRegistrationScreen: () -> Unit,
 ) {
+    val email = rememberTextFieldState()
+    val password = remember { TextFieldState() }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -74,11 +79,20 @@ fun SignInScreen(
         ) {
             SignInText()
             Spacer(modifier = Modifier.height(24.dp))
-            EmailField()
+            EmailField(email)
             Spacer(modifier = Modifier.height(16.dp))
-            PasswordField()
+            PasswordField(password)
             Spacer(modifier = Modifier.height(32.dp))
-            SignInButton(onClick = onSignIn)
+            SignInButton(
+                onClick = {
+                    onSignIn(
+                        email.text.toString(),
+                        password.text.toString()
+                    )
+                },
+                enabled = !authState.busy,
+            )
+            AuthFeedback(authState, showRegistrationSuccess = true)
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -86,7 +100,10 @@ fun SignInScreen(
                 text = stringResource(R.string.no_account),
                 style = MaterialTheme.typography.bodyMedium
             )
-            TextButton(onClick = onNavigateToRegistrationScreen) {
+            TextButton(
+                onClick = onNavigateToRegistrationScreen,
+                enabled = !authState.busy
+            ) {
                 Text(
                     text = stringResource(R.string.register),
                     color = lightBlue
@@ -114,8 +131,7 @@ fun SignInText() {
 }
 
 @Composable
-fun EmailField() {
-    val state = rememberTextFieldState()
+private fun EmailField(state: TextFieldState) {
 
     OutlinedTextField(
         state = state,
@@ -138,8 +154,7 @@ fun EmailField() {
 }
 
 @Composable
-fun PasswordField() {
-    val state = rememberTextFieldState()
+private fun PasswordField(state: TextFieldState) {
     var passwordVisible by remember { mutableStateOf(false) }
     var isFocused by remember { mutableStateOf(false) }
 
@@ -191,8 +206,9 @@ fun PasswordField() {
 }
 
 @Composable
-fun SignInButton(
+private fun SignInButton(
     onClick: () -> Unit,
+    enabled: Boolean,
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(16.dp)
@@ -221,6 +237,7 @@ fun SignInButton(
 
     Button(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier
             .widthIn(max = 320.dp)
             .fillMaxWidth()
