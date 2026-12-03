@@ -11,7 +11,8 @@ All financial operations use virtual funds. No real trades are executed.
 **Current status:** The Android application and Ktor backend are under
 development. PostgreSQL integration, registration, login, token refresh, and
 logout are implemented. The backend can fetch individual stock quotes from
-Tiingo. Trading operations and cloud deployment remain planned.
+Tiingo and store the latest quote per asset. Trading operations and cloud
+deployment remain planned.
 
 ## 2. High-Level Architecture
 
@@ -119,11 +120,19 @@ starting at 8 p.m. Eastern. A missing or invalid closing price or date
 leaves both change fields null.
 [Tiingo API documentation](https://www.tiingo.com/documentation/equity-realtime-stock-data)
 
-The client is available for internal use and through the local
-`tiingoQuote` Gradle task. The server has no market-data route. Persistence,
-caching, scheduled refresh, historical data, freshness checks, and
-market-session policies remain future work. Cryptocurrency provider
-selection is still open.
+`MarketDataService.refreshQuote(assetId)` looks up the active stock by UUID,
+fetches a quote using the catalog ticker, checks the ticker in the response,
+and delegates storage to `MarketDataRepository`. The MVP supports the
+seeded USD stock markets (NASDAQ and NYSE). The database reads and writes
+run on `Dispatchers.IO` and the lookup connection is closed before the Tiingo
+request. Refresh reports whether the quote was stored, skipped because it
+was equal or older, or failed because of the asset, provider, quote, or
+database.
+
+Local Gradle tasks can fetch a quote (`tiingoQuote`) or refresh and store an
+asset's quote (`refreshStockQuote`). The server has no market-data route.
+Scheduled refresh, historical data, freshness checks, and market-session
+policies remain future work. Cryptocurrency provider selection is still open.
 
 ## 4. Core Data Flows
 

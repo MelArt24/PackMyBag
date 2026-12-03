@@ -43,3 +43,11 @@ tasks.register<JavaExec>("tiingoQuote") {
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass.set("com.am24.marketdata.TiingoQuoteMainKt")
 }
+
+tasks.register<JavaExec>("refreshStockQuote") {
+    group = "application"
+    description = "Fetch and store one stock quote by asset UUID."
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("com.am24.marketdata.RefreshStockQuoteMainKt")
+}

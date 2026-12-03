@@ -88,7 +88,18 @@ All asset prices used for trading and valuation are represented in USD.
 - Stocks: Tiingo.
 - Cryptocurrencies: provider not yet selected.
 
-The `asset_quotes` table stores the latest quote, its source, timestamp, and optional daily percentage change.
+The backend stores one current quote per asset UUID in `asset_quotes`.
+Asset identity in the catalog is unique by `(type_code, market_code, ticker)`.
+The refresh path selects active stocks by UUID and uses a single
+`INSERT ... ON CONFLICT (asset_id) DO UPDATE` statement guarded by
+`EXCLUDED.quoted_at > asset_quotes.quoted_at`. Equal and older quotes leave
+the existing row and its `updated_at` intact. PostgreSQL assigns
+`updated_at` on a successful insert or update.
+
+JDBC binds the price and percentage as `BigDecimal`. PostgreSQL applies the
+existing `NUMERIC(24,10)` and `NUMERIC(12,6)` column scales. The percentage
+and change basis are both null when no valid basis is available. Timestamp
+comparisons use the microsecond resolution of PostgreSQL `TIMESTAMPTZ`.
 
 Historical asset-price storage is not part of the current schema.
 
