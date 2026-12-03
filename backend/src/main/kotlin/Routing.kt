@@ -14,6 +14,9 @@ import com.am24.refresh.refreshRoutes
 import com.am24.registration.RegistrationRepository
 import com.am24.registration.RegistrationService
 import com.am24.registration.registrationRoutes
+import com.am24.simulation.SimulationRepository
+import com.am24.simulation.SimulationService
+import com.am24.simulation.simulationRoutes
 import io.ktor.server.application.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.get
@@ -33,8 +36,12 @@ fun Application.configureRouting() {
     val loginService = LoginService(LoginRepository(pool), accessTokens)
     val refreshService = RefreshService(RefreshRepository(pool), accessTokens)
     val logoutService = LogoutService(LogoutRepository(pool))
+    val simulationService = SimulationService(SimulationRepository(pool))
 
     configureRoutes(loginService::login, refreshService::refresh, registrationService::register, logoutService::logout)
+    routing {
+        simulationRoutes(simulationService::findActive, simulationService::create)
+    }
 }
 
 internal fun Application.configureRoutes(
