@@ -10,7 +10,8 @@ All financial operations use virtual funds. No real trades are executed.
 
 **Current status:** The Android application and Ktor backend are under
 development. PostgreSQL integration, registration, login, token refresh, and
-logout are implemented. Trading operations and cloud deployment remain planned.
+logout are implemented. The backend can fetch individual stock quotes from
+Tiingo. Trading operations and cloud deployment remain planned.
 
 ## 2. High-Level Architecture
 
@@ -103,23 +104,26 @@ Detailed schema definitions belong in `database.md`.
 
 ### 3.4 External Market Data Provider
 
-**Status:** Tiingo selected for stocks; cryptocurrency provider not yet selected.
+The internal `TiingoClient.getQuote(ticker)` fetches a single US equity quote
+from Tiingo's 24x5 Consolidated Real-time REST API. It reads
+`TIINGO_API_TOKEN` from the environment and sends it in the Authorization
+header. Callers reuse one Ktor CIO client and close it at the end of its
+lifetime. The client applies a 3-second connect timeout and a 10-second
+request timeout. Provider errors surface as `TiingoException`.
 
-The backend will integrate with Tiingo to retrieve stock market data, including prices and historical data.
+The client maps `tngoLast` to a USD `BigDecimal` and converts the quote's
+offset timestamp to an `Instant`. It reports percentage change to six
+decimal places when Tiingo provides a positive official `prevClose` and
+a valid `prevDate`. Tiingo can publish the same day's official close
+starting at 8 p.m. Eastern. A missing or invalid closing price or date
+leaves both change fields null.
+[Tiingo API documentation](https://www.tiingo.com/documentation/equity-realtime-stock-data)
 
-Cryptocurrency market data will be handled through a provider selected separately.
-
-Provider integrations should remain isolated from core trading logic to allow future replacements without changing business rules.
-
-The integration must account for:
-
-- API rate limits.
-- Market trading hours.
-- Quote freshness.
-- Provider failures.
-- Differences between stocks and cryptocurrencies.
-
-External market-data failures must not result in transactions being executed using invalid or stale prices.
+The client is available for internal use and through the local
+`tiingoQuote` Gradle task. The server has no market-data route. Persistence,
+caching, scheduled refresh, historical data, freshness checks, and
+market-session policies remain future work. Cryptocurrency provider
+selection is still open.
 
 ## 4. Core Data Flows
 
