@@ -129,6 +129,21 @@ request. Refresh reports whether the quote was stored, skipped because it
 was equal or older, or failed because of the asset, provider, quote, or
 database.
 
+The internal `TiingoWebSocketClient` subscribes to Tiingo's consolidated
+US equity reference prices at threshold level 6 using `TIINGO_API_TOKEN`.
+It emits USD `MarketPriceUpdate` values with normalized tickers and UTC
+instants. The collector owns one connection per client instance. Cancelling
+collection releases the socket and HTTP client. WebSocket ping/pong checks
+connection liveness even when prices are quiet. Transient failures trigger
+automatic resubscription with exponential backoff capped at 60 seconds.
+Authentication and subscription rejections terminate collection.
+[Tiingo WebSocket documentation](https://www.tiingo.com/documentation/websockets/equity-realtime-stock-data)
+
+Run `.\gradlew.bat tiingoWebSocket` from `backend/` with the token in the
+environment to observe AAPL, MSFT, and NVDA updates during feed hours.
+The stream runs on demand and has no persistence consumer.
+
+
 Local Gradle tasks can fetch a quote (`tiingoQuote`) or refresh and store an
 asset's quote (`refreshStockQuote`). The server has no market-data route.
 Scheduled refresh, historical data, freshness checks, and market-session

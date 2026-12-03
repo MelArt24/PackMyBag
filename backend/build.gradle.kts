@@ -21,6 +21,7 @@ dependencies {
     implementation("com.zaxxer:HikariCP:7.1.0")
 
     implementation(ktorLibs.client.cio)
+    implementation(ktorLibs.client.websockets)
     implementation(ktorLibs.serialization.kotlinx.json)
     implementation(ktorLibs.server.auth)
     implementation(ktorLibs.server.auth.jwt)
@@ -50,4 +51,12 @@ tasks.register<JavaExec>("refreshStockQuote") {
     javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass.set("com.am24.marketdata.RefreshStockQuoteMainKt")
+}
+
+tasks.register<JavaExec>("tiingoWebSocket") {
+    group = "application"
+    description = "Stream AAPL, MSFT, and NVDA reference prices from Tiingo."
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("com.am24.marketdata.TiingoWebSocketMainKt")
 }

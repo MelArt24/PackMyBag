@@ -83,7 +83,7 @@ internal fun TiingoQuoteDto.toMarketQuote(requestedTicker: String): MarketQuote 
     )
 }
 
-private fun JsonElement?.positiveDecimalOrNull(): BigDecimal? {
+internal fun JsonElement?.positiveDecimalOrNull(): BigDecimal? {
     val number = this as? JsonPrimitive ?: return null
     return number.takeUnless { it.isString }
         ?.content?.toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
