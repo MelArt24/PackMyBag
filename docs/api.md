@@ -11,7 +11,6 @@ planned endpoints are not available until implemented.
 - JSON field names use camelCase. All fields in the request examples are
   required strings unless stated otherwise.
 - Protected endpoints use `Authorization: Bearer <accessToken>`.
-  Simulation endpoints below are planned.
 - UUIDs are represented as strings. Token lifetimes are expressed in seconds.
 - API versioning and the production base URL remain to be defined.
 - Never log passwords or raw tokens.
@@ -24,8 +23,8 @@ planned endpoints are not available until implemented.
 | POST | [`/auth/login`](#42-login) | Credentials in body | Implemented |
 | POST | [`/auth/refresh`](#43-refresh-token) | Refresh token in body | Implemented |
 | POST | [`/auth/logout`](#44-logout) | Bearer access token | Implemented |
-| GET | [`/simulations/active`](#52-get-active-simulation) | Bearer access token | Planned |
-| POST | [`/simulations`](#53-create-simulation) | Bearer access token | Planned |
+| GET | [`/simulations/active`](#52-get-active-simulation) | Bearer access token | Implemented |
+| POST | [`/simulations`](#53-create-simulation) | Bearer access token | Implemented |
 | GET | [`/`](#8-development-endpoints) | None | Development |
 | GET | [`/json/kotlinx-serialization`](#8-development-endpoints) | None | Development |
 
@@ -206,7 +205,7 @@ refresh response for that session. An older access token without `sid`
 can still be used on other protected routes until it expires. Refresh with
 a valid refresh token to obtain an access token with `sid` before logout.
 
-## 5. Simulation Initialization (Planned)
+## 5. Simulation Initialization
 
 Both endpoints require a valid Bearer access token. The server derives the
 owner from the validated JWT `sub` claim, never from a client-supplied user ID.
@@ -263,7 +262,7 @@ Request (`Content-Type: application/json`):
 }
 ```
 
-The required string must match `[0-9]+(\\.[0-9]{1,2})?` in full and represent
+The required string must match `[0-9]+(\.[0-9]{1,2})?` in full and represent
 a value between 100 and 20000 USD inclusive. Reject whitespace, signs,
 exponents, more than two fractional digits, and out-of-range values;
 do not round invalid input.
@@ -316,7 +315,7 @@ The current API does not use a universal error envelope.
 - Login and refresh credential failures and duplicate email errors return
   JSON with an `error` string. Logout authentication failures return a
   Bearer challenge.
-- Planned simulation absence and active-run conflicts return JSON with
+- Simulation absence and active-run conflicts return JSON with
   an `error` string; authentication failures use a Bearer challenge.
 - 415 and 429 do not define a JSON error model; clients must handle the
   HTTP status without relying on a body.
