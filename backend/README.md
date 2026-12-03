@@ -51,6 +51,25 @@ If the server starts successfully, you'll see the following output:
 2024-12-04 14:32:45.682 [main] INFO  Application - Responding at http://0.0.0.0:8080
 ```
 
+## Fetch a Tiingo Quote Locally
+
+From the backend directory, run the following in PowerShell. The prompt masks
+the token and the task prints the result of `TiingoClient.getQuote("AAPL")`.
+
+```powershell
+$tiingoToken = Read-Host "Tiingo API token" -AsSecureString
+$env:TIINGO_API_TOKEN = [System.Net.NetworkCredential]::new("", $tiingoToken).Password
+try {
+    .\gradlew.bat tiingoQuote
+} finally {
+    Remove-Item Env:TIINGO_API_TOKEN
+    $tiingoToken.Dispose()
+}
+```
+
+The task runs a standalone JVM entry point and requires only the Tiingo
+token. It fetches a live quote and counts toward the Tiingo API quota.
+
 ## API Documentation
 
 See the [API Reference](../docs/api.md) for endpoint definitions, request and

@@ -20,6 +20,7 @@ dependencies {
     implementation("org.postgresql:postgresql:42.7.14")
     implementation("com.zaxxer:HikariCP:7.1.0")
 
+    implementation(ktorLibs.client.cio)
     implementation(ktorLibs.serialization.kotlinx.json)
     implementation(ktorLibs.server.auth)
     implementation(ktorLibs.server.auth.jwt)
@@ -33,4 +34,12 @@ dependencies {
 
     testImplementation(kotlin("test"))
     testImplementation(ktorLibs.server.testHost)
+}
+
+tasks.register<JavaExec>("tiingoQuote") {
+    group = "application"
+    description = "Fetch a single AAPL quote from Tiingo for manual verification."
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("com.am24.marketdata.TiingoQuoteMainKt")
 }
