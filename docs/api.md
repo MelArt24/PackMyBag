@@ -7,11 +7,11 @@ planned endpoints are not available until implemented.
 ## 1. General Conventions
 
 - Production requests use HTTPS.
-- Authentication requests with a body use `Content-Type: application/json`.
+- Requests with a JSON body use `Content-Type: application/json`.
 - JSON field names use camelCase. All fields in the request examples are
   required strings unless stated otherwise.
 - Protected endpoints use `Authorization: Bearer <accessToken>`.
-  No protected business endpoint is currently implemented.
+  Simulation endpoints below are planned.
 - UUIDs are represented as strings. Token lifetimes are expressed in seconds.
 - API versioning and the production base URL remain to be defined.
 - Never log passwords or raw tokens.
@@ -24,8 +24,10 @@ planned endpoints are not available until implemented.
 | POST | [`/auth/login`](#42-login) | Credentials in body | Implemented |
 | POST | [`/auth/refresh`](#43-refresh-token) | Refresh token in body | Implemented |
 | POST | [`/auth/logout`](#44-logout) | Bearer access token | Implemented |
-| GET | [`/`](#7-development-endpoints) | None | Development |
-| GET | [`/json/kotlinx-serialization`](#7-development-endpoints) | None | Development |
+| GET | [`/simulations/active`](#52-get-active-simulation) | Bearer access token | Planned |
+| POST | [`/simulations`](#53-create-simulation) | Bearer access token | Planned |
+| GET | [`/`](#8-development-endpoints) | None | Development |
+| GET | [`/json/kotlinx-serialization`](#8-development-endpoints) | None | Development |
 
 ## 3. Common Request and Response Models
 
@@ -103,7 +105,7 @@ Success: `201 Created`
 | 400 | `{"error":"Invalid field","field":"nickname"}` (or `email`, `password`) |
 | 409 | `{"error":"Email is already registered"}` |
 | 415 | No application-defined JSON body |
-| 500 | Plain text; see [Error Handling](#5-error-handling) |
+| 500 | Plain text; see [Error Handling](#6-error-handling) |
 
 ### 4.2 Login
 
@@ -134,10 +136,10 @@ Response header: `Cache-Control: no-store`.
 | 401 | `{"error":"Invalid credentials"}` |
 | 415 | No application-defined JSON body |
 | 429 | No application-defined JSON body; `Retry-After: 60` |
-| 500 | Plain text; see [Error Handling](#5-error-handling) |
+| 500 | Plain text; see [Error Handling](#6-error-handling) |
 
 Unknown email and incorrect password produce the same authentication
-failure. See [Rate Limiting](#6-rate-limiting).
+failure. See [Rate Limiting](#7-rate-limiting).
 
 ### 4.3 Refresh Token
 
@@ -167,7 +169,7 @@ Response header: `Cache-Control: no-store`.
 | 400 | `{"error":"Invalid field","field":"refreshToken"}` |
 | 401 | `{"error":"Invalid refresh token"}` |
 | 415 | No application-defined JSON body |
-| 500 | Plain text; see [Error Handling](#5-error-handling) |
+| 500 | Plain text; see [Error Handling](#6-error-handling) |
 
 Client behavior:
 
@@ -192,7 +194,7 @@ The signed `sid` claim identifies the session and `sub` identifies its owner.
 |---|---|
 | 204 | Empty body. The session was revoked or was already revoked, expired, or absent. |
 | 401 | Missing, expired, or invalid access token, or missing or invalid `sid`. Check `WWW-Authenticate` for the Bearer challenge. |
-| 500 | Plain text. See [Error Handling](#5-error-handling). |
+| 500 | Plain text. See [Error Handling](#6-error-handling). |
 
 Logout revokes only the identified session. Its refresh tokens can no longer
 be used after revocation commits. Previously issued access tokens remain
@@ -204,7 +206,108 @@ refresh response for that session. An older access token without `sid`
 can still be used on other protected routes until it expires. Refresh with
 a valid refresh token to obtain an access token with `sid` before logout.
 
-## 5. Error Handling
+## 5. Simulation Initialization (Planned)
+
+Both endpoints require a valid Bearer access token. The server derives the
+owner from the validated JWT `sub` claim, never from a client-supplied user ID.
+An active simulation is a row in `simulation_runs` with `ended_at IS NULL`,
+regardless of its cash balance.
+
+### 5.1 SimulationResponse
+
+```json
+{
+  "id": "550e8400-e29b-41d4-a716-446655440001",
+  "initialCashUsd": "1000.00",
+  "cashBalanceUsd": "1000.00",
+  "startedAt": "2026-12-03T08:00:00Z"
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | String (UUID) | Simulation identifier |
+| `initialCashUsd` | String (decimal) | Original starting balance in USD |
+| `cashBalanceUsd` | String (decimal) | Current available cash in USD |
+| `startedAt` | String (ISO 8601 UTC) | Creation timestamp |
+
+Money is represented as decimal strings with exactly two fractional digits
+in responses. Use exact decimal arithmetic (BigDecimal), not floating point.
+
+### 5.2 Get Active Simulation
+
+`GET /simulations/active`
+
+No request body. Returns only the authenticated user's active simulation.
+
+| Status | Response body |
+|---|---|
+| 200 | [SimulationResponse](#51-simulationresponse) |
+| 404 | `{"error":"Active simulation not found"}` |
+| 401 | Bearer challenge for missing or invalid access token |
+| 500 | Plain text; see [Error Handling](#6-error-handling) |
+
+An active simulation with zero cash still returns 200. Archived simulations
+are not returned. Successful responses and the simulation-not-found
+response use `Cache-Control: no-store`.
+
+### 5.3 Create Simulation
+
+`POST /simulations`
+
+Request (`Content-Type: application/json`):
+
+```json
+{
+  "initialCashUsd": "1000.00"
+}
+```
+
+The required string must match `[0-9]+(\\.[0-9]{1,2})?` in full and represent
+a value between 100 and 20000 USD inclusive. Reject whitespace, signs,
+exponents, more than two fractional digits, and out-of-range values;
+do not round invalid input.
+
+After authentication and validation, create a simulation atomically with
+the authenticated user's ID, both cash fields equal to the selected amount,
+a server-generated ID and creation timestamp, and NULL end time and final
+value. Do not modify any existing simulation, progression, holdings,
+transactions or snapshots.
+
+Enforce the one-active-simulation invariant using the existing partial
+unique index `ux_sim_one_active_per_user`. Concurrent or repeated valid
+creation requests while an active simulation exists must not create a
+second run or change its balance. Map only the active-simulation uniqueness
+conflict to 409; unexpected database failures remain server errors.
+Archived runs alone do not prevent creation.
+
+| Status | Response body |
+|---|---|
+| 201 | [SimulationResponse](#51-simulationresponse) |
+| 400 | `{"error":"Invalid simulation JSON"}` for malformed or missing/wrong-type required fields |
+| 400 | `{"error":"Invalid field","field":"initialCashUsd"}` for invalid amount strings |
+| 401 | Bearer challenge for missing or invalid access token |
+| 409 | `{"error":"Active simulation already exists"}` |
+| 415 | No application-defined JSON body |
+| 500 | Plain text; see [Error Handling](#6-error-handling) |
+
+Successful creation responses use `Cache-Control: no-store`.
+
+### 5.4 Client Initialization Flow
+
+- After login or successful session restoration, request the active
+  simulation. On 200, open the authenticated home flow; on the documented
+  404 response, open `ChooseSumToInvestScreen`.
+- On 201 from creation, open the home flow using the returned simulation.
+- On 409 or an uncertain creation outcome (e.g. lost response), retrieve
+  the active simulation again before retrying creation.
+- Treat authentication failures through the existing authentication flow.
+  Transport failures, unexpected responses and server errors must not
+  be interpreted as absence of a simulation.
+- Simulation reset is a separate, planned operation; creation never
+  archives or replaces an existing active run.
+
+## 6. Error Handling
 
 The current API does not use a universal error envelope.
 
@@ -213,6 +316,8 @@ The current API does not use a universal error envelope.
 - Login and refresh credential failures and duplicate email errors return
   JSON with an `error` string. Logout authentication failures return a
   Bearer challenge.
+- Planned simulation absence and active-run conflicts return JSON with
+  an `error` string; authentication failures use a Bearer challenge.
 - 415 and 429 do not define a JSON error model; clients must handle the
   HTTP status without relying on a body.
 - Unhandled failures return `500 Internal Server Error` with the plain-text
@@ -221,7 +326,7 @@ The current API does not use a universal error envelope.
 Clients should handle unexpected response bodies and transport failures
 without assuming that every error is JSON.
 
-## 6. Rate Limiting
+## 7. Rate Limiting
 
 The current Login rate limiter is in-memory, synchronized and instance-local.
 
@@ -241,7 +346,7 @@ Limits are not shared between backend instances; distributed rate limiting
 and trusted proxy handling are future decisions. Register and Refresh
 currently have no dedicated rate limiter.
 
-## 7. Development Endpoints
+## 8. Development Endpoints
 
 These unauthenticated Ktor Generator routes are temporary and are not
 production health checks.
@@ -251,7 +356,7 @@ production health checks.
 | GET | `/` | Plain text: `Hello, World!` |
 | GET | `/json/kotlinx-serialization` | JSON: `{"hello":"world"}` |
 
-## 8. Related Documentation
+## 9. Related Documentation
 
 - [Project Overview](overview.md)
 - [System Architecture](architecture.md)
