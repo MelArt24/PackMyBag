@@ -2,32 +2,47 @@ package com.am24.packmybag.navigation
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.am24.packmybag.domain.SessionStatus
+import com.am24.packmybag.R
+import com.am24.packmybag.presentation.ChooseSumToInvestScreen
 import com.am24.packmybag.presentation.auth.AuthUiState
 import com.am24.packmybag.presentation.auth.AuthViewModel
 import com.am24.packmybag.presentation.auth.RegistrationScreen
 import com.am24.packmybag.presentation.auth.SignInScreen
 import com.am24.packmybag.presentation.elements.DollarLoadingIndicator
+import com.am24.packmybag.presentation.simulation.SimulationStatus
+import com.am24.packmybag.presentation.simulation.SimulationViewModel
+import com.am24.packmybag.presentation.simulation.simulationProblemText
 
 @Composable
-internal fun PackMyBagApp(auth: AuthViewModel) {
+internal fun PackMyBagApp(
+    auth: AuthViewModel,
+    simulation: SimulationViewModel
+) {
     val session by auth.session.collectAsStateWithLifecycle()
     val ui by auth.ui.collectAsStateWithLifecycle()
     when (session) {
@@ -38,7 +53,7 @@ internal fun PackMyBagApp(auth: AuthViewModel) {
             DollarLoadingIndicator()
         }
         SessionStatus.SignedOut -> AuthNavigation(auth, ui)
-        SessionStatus.SignedIn -> SignedInNavigation(ui, auth::signOut)
+        SessionStatus.SignedIn -> SimulationGate(simulation, ui, auth::signOut)
     }
     if (ui.busy) {
         Dialog(
@@ -49,6 +64,59 @@ internal fun PackMyBagApp(auth: AuthViewModel) {
             )
         ) {
             DollarLoadingIndicator()
+        }
+    }
+}
+
+@Composable
+private fun SimulationGate(
+    simulation: SimulationViewModel,
+    authState: AuthUiState,
+    onSignOut: () -> Unit,
+) {
+    val sessionId by simulation.session.collectAsStateWithLifecycle()
+    val simulationUiState by simulation.state.collectAsStateWithLifecycle()
+    val current = simulationUiState?.takeIf { it.sessionId == sessionId }
+    key(sessionId) {
+        when (val status = current?.status) {
+            null, SimulationStatus.Loading -> Box(
+                Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                DollarLoadingIndicator()
+            }
+            is SimulationStatus.ChooseAmount -> Scaffold { padding ->
+                ChooseSumToInvestScreen(
+                    modifier = Modifier.padding(padding),
+                    submitting = status.submitting,
+                    error = status.problem?.let {
+                        simulationProblemText(it)
+                    },
+                    onSubmit = {
+                        simulation.create(current.sessionId, it)
+                    },
+                )
+            }
+            is SimulationStatus.Active -> SignedInNavigation(authState, onSignOut)
+            is SimulationStatus.Failed -> Box(
+                Modifier.fillMaxSize().padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = simulationProblemText(status.problem),
+                        textAlign = TextAlign.Center,
+                    )
+                    Button(
+                        onClick = { simulation.retry(current.sessionId) }
+                    ) {
+                        Text(stringResource(R.string.simulation_retry))
+                    }
+                }
+            }
         }
     }
 }
@@ -118,7 +186,7 @@ private fun SignedInNavigation(
 
     Scaffold(
         bottomBar = {
-            if (destination != null && !destination.hasRoute<ChooseSumToInvest>()) {
+            if (destination != null) {
                 BottomNavigationBar(destination, onNavigate = ::navigateTo)
             }
         }

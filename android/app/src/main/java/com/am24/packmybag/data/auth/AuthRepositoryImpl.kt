@@ -1,9 +1,11 @@
 package com.am24.packmybag.data.auth
 
+import com.am24.packmybag.data.network.HttpResponse
 import com.am24.packmybag.domain.AuthException
 import com.am24.packmybag.domain.AuthProblem
 import com.am24.packmybag.domain.AuthRepository
 import com.am24.packmybag.domain.SessionStatus
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,13 +20,18 @@ internal class AuthRepositoryImpl(
     private val nowMillis: () -> Long,
 ) : AuthRepository {
     private val mutex = Mutex()
-    private val status = MutableStateFlow(SessionStatus.Checking)
-    override val session = status.asStateFlow()
+
+    private val _session = MutableStateFlow(SessionStatus.Checking)
+    override val session = _session.asStateFlow()
+
+    private val _authenticatedSessionId = MutableStateFlow<String?>(null)
+    val authenticatedSessionId = _authenticatedSessionId.asStateFlow()
+
     private var accessToken: String? = null
     private var refreshAt = 0L
 
     override suspend fun resumeSession() = serialized {
-        if (status.value == SessionStatus.SignedOut) return@serialized
+        if (_session.value == SessionStatus.SignedOut) return@serialized
         if (accessToken == null || nowMillis() >= refreshAt) rotate()
     }
 
@@ -36,7 +43,11 @@ internal class AuthRepositoryImpl(
 
     override suspend fun signIn(email: String, password: String) = serialized {
         val startedAt = nowMillis()
-        install(api.login(email, password), startedAt)
+        install(
+            api.login(email, password),
+            startedAt,
+            newSession = true
+        )
     }
 
     override suspend fun signOut() = serialized {
@@ -52,6 +63,40 @@ internal class AuthRepositoryImpl(
         }
         signedOut()
         storage { store.write(null) }
+    }
+
+    suspend fun authenticatedRequest(
+        expectedSession: String,
+        request: (String) -> HttpResponse,
+    ): HttpResponse = withContext(Dispatchers.IO) {
+        val token = mutex.withLock {
+            requireSession(expectedSession)
+            if (nowMillis() >= refreshAt) rotate()
+            requireSession(expectedSession)
+        }
+        val response = request(token)
+        if (response.status != 401) return@withContext response
+
+        val renewedToken = mutex.withLock {
+            if (requireSession(expectedSession) == token) rotate()
+            requireSession(expectedSession)
+        }
+        val retry = request(renewedToken)
+        if (retry.status == 401) {
+            mutex.withLock {
+                if (_authenticatedSessionId.value == expectedSession && accessToken == renewedToken) {
+                    signedOut()
+                    storage { store.write(null) }
+                }
+            }
+            throw AuthException(AuthProblem.SessionExpired)
+        }
+        retry
+    }
+
+    private fun requireSession(expectedSession: String): String {
+        if (_authenticatedSessionId.value != expectedSession) throw AuthException(AuthProblem.SessionExpired)
+        return accessToken ?: throw AuthException(AuthProblem.SessionExpired)
     }
 
     private fun rotate() {
@@ -73,19 +118,22 @@ internal class AuthRepositoryImpl(
 
     private fun install(
         response: TokenResponse,
-        startedAt: Long
+        startedAt: Long,
+        newSession: Boolean = false,
     ) {
         storage { store.write(response.refreshToken) }
         accessToken = response.accessToken
         val lifetime = response.expiresIn * 1_000
         refreshAt = startedAt + lifetime - minOf(30_000L, lifetime / 2)
-        status.value = SessionStatus.SignedIn
+        if (newSession || _authenticatedSessionId.value == null) _authenticatedSessionId.value = UUID.randomUUID().toString()
+        _session.value = SessionStatus.SignedIn
     }
 
     private fun signedOut() {
+        _authenticatedSessionId.value = null
         accessToken = null
         refreshAt = 0
-        status.value = SessionStatus.SignedOut
+        _session.value = SessionStatus.SignedOut
     }
 
     private suspend fun serialized(action: () -> Unit) = withContext(Dispatchers.IO) {

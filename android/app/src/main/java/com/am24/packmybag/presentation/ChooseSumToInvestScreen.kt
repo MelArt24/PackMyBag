@@ -26,6 +26,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ButtonDefaults.textButtonColors
 import androidx.compose.material3.Text
@@ -46,7 +47,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.am24.packmybag.R
+import com.am24.packmybag.presentation.elements.DollarLoadingIndicator
 import com.am24.packmybag.ui.theme.CodaFontFamily
 import com.am24.packmybag.ui.theme.darkGreen
 import com.am24.packmybag.ui.theme.lightBlue
@@ -55,11 +58,19 @@ import com.am24.packmybag.ui.theme.lightGreen
 @Composable
 fun ChooseSumToInvestScreen(
     modifier: Modifier = Modifier,
+    submitting: Boolean = false,
+    error: String? = null,
+    onSubmit: (String) -> Unit = {},
 ) {
     var showEnterYourSum by rememberSaveable { mutableStateOf(false) }
 
     if (showEnterYourSum) {
-        EnterYourSum(onDismiss = { showEnterYourSum = false })
+        EnterYourSum(
+            onDismiss = { showEnterYourSum = false },
+            submitting = submitting,
+            error = error,
+            onSubmit = onSubmit,
+        )
     }
 
     Column(
@@ -71,21 +82,26 @@ fun ChooseSumToInvestScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             ChooseSumToInvestText()
             Spacer(modifier = Modifier.height(32.dp))
-            AmountButton(number = 100)
+            AmountButton(number = 100, enabled = !submitting, onClick = { onSubmit("100") })
             Spacer(modifier = Modifier.height(16.dp))
-            AmountButton(number = 500)
+            AmountButton(number = 500, enabled = !submitting, onClick = { onSubmit("500") })
             Spacer(modifier = Modifier.height(16.dp))
-            AmountButton(number = 1000)
+            AmountButton(number = 1000, enabled = !submitting, onClick = { onSubmit("1000") })
             Spacer(modifier = Modifier.height(16.dp))
-            AmountButton(number = 10000)
+            AmountButton(number = 10000, enabled = !submitting, onClick = { onSubmit("10000") })
             Spacer(modifier = Modifier.height(16.dp))
-            MyOwnAmountButton(onClick = { showEnterYourSum = true })
+            MyOwnAmountButton(onClick = { showEnterYourSum = true }, enabled = !submitting)
+            if (!showEnterYourSum && error != null) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(error, color = MaterialTheme.colorScheme.error)
+            }
         }
         Text(
             text = stringResource(R.string.app_name),
@@ -93,6 +109,18 @@ fun ChooseSumToInvestScreen(
             fontSize = 22.sp,
             color = lightBlue
         )
+    }
+
+    if (submitting) {
+        Dialog(
+            onDismissRequest = {},
+            properties = DialogProperties(
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false,
+            ),
+        ) {
+            DollarLoadingIndicator()
+        }
     }
 }
 
@@ -110,6 +138,8 @@ fun ChooseSumToInvestText() {
 fun AmountButton(
     modifier: Modifier = Modifier,
     number: Int,
+    enabled: Boolean,
+    onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(16.dp)
 
@@ -136,7 +166,8 @@ fun AmountButton(
     )
 
     Button(
-        onClick = {  },
+        onClick = onClick,
+        enabled = enabled,
         modifier = modifier
             .widthIn(max = 320.dp)
             .fillMaxWidth()
@@ -172,6 +203,7 @@ fun AmountButton(
 fun MyOwnAmountButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean,
 ) {
     val shape = RoundedCornerShape(16.dp)
 
@@ -199,6 +231,7 @@ fun MyOwnAmountButton(
 
     Button(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier
             .widthIn(max = 320.dp)
             .fillMaxWidth()
@@ -234,10 +267,13 @@ fun MyOwnAmountButton(
 @Composable
 fun EnterYourSum(
     onDismiss: () -> Unit,
+    submitting: Boolean = false,
+    error: String? = null,
+    onSubmit: (String) -> Unit = {},
 ) {
     val state = rememberTextFieldState()
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(onDismissRequest = { if (!submitting) onDismiss() }) {
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -258,14 +294,16 @@ fun EnterYourSum(
                     fontSize = 24.sp
                 )
                 Text(
-                    text = "The amount must be between 100 and 20000 dollars",
+                    text = stringResource(R.string.simulation_amount_help),
                     fontSize = 14.sp
                 )
                 OutlinedTextField(
                     state = state,
+                    enabled = !submitting,
+                    isError = error != null,
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Amount") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.White,
@@ -277,18 +315,23 @@ fun EnterYourSum(
                         cursorColor = Color.White
                     )
                 )
+                if (error != null) {
+                    Text(error)
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
                     TextButton(
                         onClick = onDismiss,
+                        enabled = !submitting,
                         colors = textButtonColors(contentColor = Color.White)
                     ) {
                         Text("Cancel")
                     }
                     TextButton(
-                        onClick = { },
+                        onClick = { onSubmit(state.text.toString()) },
+                        enabled = !submitting,
                         colors = textButtonColors(contentColor = Color.White)
                     ) {
                         Text("Save")

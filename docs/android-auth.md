@@ -23,7 +23,8 @@
 ## Session behavior
 
 - Registration returns to sign-in after the server creates the account.
-  Sign-in opens the authenticated navigation after saving the session.
+  Sign-in and session restoration both check for an active simulation
+  before opening authenticated navigation.
 - When restoring or refreshing a session, Android removes the previous
   refresh token from persistent storage before sending it. If the process
   stops or the outcome is uncertain, the user signs in again instead of
@@ -35,3 +36,24 @@
   revocation.
 
 The [API reference](api.md#4-authentication) defines the server contracts.
+
+## Simulation initialization
+
+Android displays a loading indicator during the active simulation lookup.
+An active simulation opens the home flow even when its cash balance is zero.
+The documented absence response opens the starting balance screen. Lookup
+failures show a retry action.
+
+Choose an existing preset or enter a custom USD amount using a decimal
+point. A submission disables the amount controls until it finishes. If the
+server reports a conflict or the creation outcome is uncertain, Android
+checks for an active simulation before allowing another submission.
+
+Simulation requests use the same bearer token and synchronized token
+rotation as authentication. The activity-scoped simulation ViewModel keeps
+state through configuration changes and clears it when the authentication
+session ends. The balance selection screen sits outside the authenticated
+back stack.
+
+See [Simulation Initialization](api.md#5-simulation-initialization) for
+the endpoint contracts.

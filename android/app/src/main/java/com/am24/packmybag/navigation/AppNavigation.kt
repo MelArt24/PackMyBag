@@ -11,7 +11,6 @@ import androidx.navigation.compose.composable
 import com.am24.packmybag.presentation.AssetsScreen
 import com.am24.packmybag.presentation.AssetsTypeScreen
 import com.am24.packmybag.presentation.SpecificAssetScreen
-import com.am24.packmybag.presentation.ChooseSumToInvestScreen
 import com.am24.packmybag.presentation.MainScreen
 import com.am24.packmybag.presentation.MilestonesScreen
 import com.am24.packmybag.presentation.PortfolioScreen
@@ -42,9 +41,6 @@ object Registration
 object SignIn
 
 @Serializable
-object ChooseSumToInvest
-
-@Serializable
 object Milestones
 
 @Serializable
@@ -68,9 +64,6 @@ internal fun AppNavigation(
         startDestination = Main,
         modifier = modifier,
     ) {
-        composable<ChooseSumToInvest> {
-            ChooseSumToInvestScreen()
-        }
         composable<Main> {
             MainScreen(
                 onNavigateToPortfolio = { onNavigate(Portfolio) },
