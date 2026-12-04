@@ -24,8 +24,6 @@ internal fun Route.loginRoutes(
     post("/auth/login") {
         call.response.header(HttpHeaders.CacheControl, "no-store")
 
-        print("IP" + call.request.local.remoteAddress)
-
         if (!rateLimit.allow(call.request.local.remoteAddress)) {
             call.response.header(HttpHeaders.RetryAfter, "60")
             call.respond(HttpStatusCode.TooManyRequests)
