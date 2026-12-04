@@ -1,6 +1,7 @@
 package com.am24.packmybag.data.auth
 
 import com.am24.packmybag.data.network.HttpResponse
+import com.am24.packmybag.data.market.MarketQuotesAuth
 import com.am24.packmybag.domain.AuthException
 import com.am24.packmybag.domain.AuthProblem
 import com.am24.packmybag.domain.AuthRepository
@@ -18,14 +19,14 @@ internal class AuthRepositoryImpl(
     private val api: AuthApi,
     private val store: RefreshTokenStore,
     private val nowMillis: () -> Long,
-) : AuthRepository {
+) : AuthRepository, MarketQuotesAuth {
     private val mutex = Mutex()
 
     private val _session = MutableStateFlow(SessionStatus.Checking)
     override val session = _session.asStateFlow()
 
     private val _authenticatedSessionId = MutableStateFlow<String?>(null)
-    val authenticatedSessionId = _authenticatedSessionId.asStateFlow()
+    override val authenticatedSessionId = _authenticatedSessionId.asStateFlow()
 
     private var accessToken: String? = null
     private var refreshAt = 0L
@@ -69,30 +70,35 @@ internal class AuthRepositoryImpl(
         expectedSession: String,
         request: (String) -> HttpResponse,
     ): HttpResponse = withContext(Dispatchers.IO) {
-        val token = mutex.withLock {
-            requireSession(expectedSession)
-            if (nowMillis() >= refreshAt) rotate()
-            requireSession(expectedSession)
-        }
+        val token = accessTokenFor(expectedSession)
         val response = request(token)
         if (response.status != 401) return@withContext response
 
-        val renewedToken = mutex.withLock {
-            if (requireSession(expectedSession) == token) rotate()
-            requireSession(expectedSession)
-        }
+        val renewedToken = accessTokenFor(expectedSession, token)
         val retry = request(renewedToken)
         if (retry.status == 401) {
-            mutex.withLock {
-                if (_authenticatedSessionId.value == expectedSession && accessToken == renewedToken) {
-                    signedOut()
-                    storage { store.write(null) }
-                }
-            }
+            rejectAccessToken(expectedSession, renewedToken)
             throw AuthException(AuthProblem.SessionExpired)
         }
         retry
     }
+
+    override suspend fun accessTokenFor(expectedSession: String, rejectedToken: String?): String =
+        withContext(Dispatchers.IO) {
+            mutex.withLock {
+                val current = requireSession(expectedSession)
+                if (nowMillis() >= refreshAt || current == rejectedToken) rotate()
+                requireSession(expectedSession)
+            }
+        }
+
+    override suspend fun rejectAccessToken(expectedSession: String, token: String) = serialized {
+        if (_authenticatedSessionId.value == expectedSession && accessToken == token) {
+            signedOut()
+            storage { store.write(null) }
+        }
+    }
+
 
     private fun requireSession(expectedSession: String): String {
         if (_authenticatedSessionId.value != expectedSession) throw AuthException(AuthProblem.SessionExpired)

@@ -1,33 +1,24 @@
 package com.am24.packmybag
 
 import android.os.Bundle
-import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.am24.packmybag.data.auth.AuthApi
-import com.am24.packmybag.data.auth.KeystoreRefreshTokenStore
-import com.am24.packmybag.data.auth.AuthRepositoryImpl
 import com.am24.packmybag.data.simulation.SimulationRepositoryImpl
 import com.am24.packmybag.presentation.auth.AuthViewModel
 import com.am24.packmybag.presentation.simulation.SimulationViewModel
+import com.am24.packmybag.presentation.simulation.SimulationStatus
 import com.am24.packmybag.navigation.PackMyBagApp
 import com.am24.packmybag.ui.theme.PackMyBagTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
-    private val api by lazy {
-        AuthApi(BuildConfig.AUTH_BASE_URL, BuildConfig.DEBUG)
-    }
-    private val authRepository by lazy {
-        AuthRepositoryImpl(
-            api,
-            KeystoreRefreshTokenStore(applicationContext, BuildConfig.AUTH_BASE_URL),
-            SystemClock::elapsedRealtime,
-        )
-    }
+    private val dependencies get() = application as PackMyBagApplication
+    private val authRepository get() = dependencies.authRepository
 
     private val authViewModel: AuthViewModel by viewModels {
         viewModelFactory {
@@ -39,7 +30,7 @@ class MainActivity : ComponentActivity() {
             initializer {
                 SimulationViewModel(
                     authRepository.authenticatedSessionId,
-                    SimulationRepositoryImpl(api.http, authRepository),
+                    SimulationRepositoryImpl(dependencies.api.http, authRepository),
                 )
             }
         }
@@ -48,11 +39,21 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        lifecycleScope.launch {
+            simulationViewModel.state.collect { state ->
+                dependencies.setMarketSession(state?.takeIf { it.status is SimulationStatus.Active }?.sessionId)
+            }
+        }
         setContent {
             PackMyBagTheme {
                 PackMyBagApp(authViewModel, simulationViewModel)
             }
         }
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) dependencies.setMarketSession(null)
+        super.onDestroy()
     }
 
     override fun onStart() {

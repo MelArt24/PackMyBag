@@ -19,18 +19,7 @@ internal class ApiHttpClient(
         bearer: String? = null,
         readBody: (Int) -> Boolean,
     ): HttpResponse {
-        val base = try {
-            URI.create(baseUrl)
-        } catch (_: IllegalArgumentException) {
-            throw AuthException(AuthProblem.Configuration)
-        }
-        val localDebug = debug && base.scheme == "http" &&
-            base.host in setOf("10.0.2.2", "localhost", "127.0.0.1")
-        if ((base.scheme != "https" && !localDebug) || base.host == null ||
-            base.userInfo != null || base.query != null || base.fragment != null
-        ) {
-            throw AuthException(AuthProblem.Configuration)
-        }
+        val base = validatedApiBaseUrl(baseUrl, debug)
 
         try {
             val connection = URI.create("${base.toASCIIString().trimEnd('/')}/$path")
@@ -63,4 +52,20 @@ internal class ApiHttpClient(
             throw AuthException(AuthProblem.Connection)
         }
     }
+}
+
+internal fun validatedApiBaseUrl(baseUrl: String, debug: Boolean): URI {
+    val base = try {
+        URI.create(baseUrl)
+    } catch (_: IllegalArgumentException) {
+        throw AuthException(AuthProblem.Configuration)
+    }
+    val localDebug = debug && base.scheme == "http" &&
+        base.host in setOf("10.0.2.2", "localhost", "127.0.0.1")
+    if ((base.scheme != "https" && !localDebug) || base.host == null ||
+        base.userInfo != null || base.query != null || base.fragment != null
+    ) {
+        throw AuthException(AuthProblem.Configuration)
+    }
+    return base
 }

@@ -59,8 +59,31 @@ The Android app is a single Gradle module, `:app`. Under
 | `data.auth` | HTTP client, repository implementation, and encrypted refresh-token storage |
 | `navigation` | Selects the navigation graph based on session state |
 
-`MainActivity` creates the data-layer dependencies and passes the
-repository to `AuthViewModel` through a ViewModel factory.
+`PackMyBagApplication` owns the shared authentication repository and market
+quotes repository. `MainActivity` passes the shared authentication repository
+to its ViewModels through factories.
+
+#### Android market quote stream
+
+The active simulation flow requests market quotes through the application.
+Process lifecycle events stop the stream in the background and restore demand
+in the foreground. Navigation and configuration changes share the same
+repository and connection. Authentication session changes clear the cache.
+
+The Ktor CIO client uses the configured backend URL, translates HTTP(S) to
+WS(S), and sets the current bearer token on the upgrade. Ktor handles
+WebSocket control frames. The repository applies the first snapshot and each
+subsequent update atomically to a state keyed by asset ID. Wire decimal
+strings become `BigDecimal` values before reaching the domain model.
+Connection and synchronization status accompany the quote data. Cached prices
+remain visible during reconnects with stale status and trading disabled.
+
+After transport or protocol failures, retries use exponential backoff from 1
+to 60 seconds. A connection synchronized for at least 30 seconds resets the
+retry delay. Authentication rejections use the same serialized token rotation
+as REST requests. A second rejection before synchronization ends recovery
+for that token. Each connection requires its own initial snapshot. See the
+[wire contract](api.md#6-market-quote-stream).
 
 ### 3.2 Backend Service
 
