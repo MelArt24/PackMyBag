@@ -9,6 +9,8 @@ import com.am24.logout.LogoutRepository
 import com.am24.logout.LogoutService
 import com.am24.logout.logoutRoutes
 import com.am24.marketdata.configureMarketData
+import com.am24.marketdata.configureMarketQuoteStream
+import com.am24.marketdata.marketQuoteStreamRoutes
 import com.am24.refresh.RefreshRepository
 import com.am24.refresh.RefreshService
 import com.am24.refresh.refreshRoutes
@@ -33,6 +35,7 @@ fun Application.configureRouting() {
     configureSecurity(accessTokens)
     val pool = createDatabasePool()
     configureMarketData(pool)
+    val quoteStream = configureMarketQuoteStream(pool)
     val repository = RegistrationRepository(pool)
     val registrationService = RegistrationService(repository)
     val loginService = LoginService(LoginRepository(pool), accessTokens)
@@ -43,6 +46,7 @@ fun Application.configureRouting() {
     configureRoutes(loginService::login, refreshService::refresh, registrationService::register, logoutService::logout)
     routing {
         simulationRoutes(simulationService::findActive, simulationService::create)
+        marketQuoteStreamRoutes(quoteStream)
     }
 }
 

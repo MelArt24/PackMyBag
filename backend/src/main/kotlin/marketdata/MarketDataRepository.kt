@@ -32,6 +32,24 @@ private const val ACTIVE_STOCKS = """
 """
 
 internal class MarketDataRepository(private val dataSource: DataSource) {
+    fun listActiveQuoteAssets(): List<QuoteStreamAsset> = dataSource.connection.use { connection ->
+        val sql = """
+            SELECT id, ticker, market_code, quote_currency, type_code
+            FROM assets WHERE is_active ORDER BY market_code, ticker, id
+        """.trimIndent()
+        connection.prepareStatement(sql).use { statement ->
+            statement.executeQuery().use { rows ->
+                buildList {
+                    while (rows.next()) {
+                        val asset = rows.readStockAsset()
+                        add(QuoteStreamAsset(asset.id, asset.ticker, rows.getString("type_code") == "STOCK" &&
+                            asset.isSupported()))
+                    }
+                }
+            }
+        }
+    }
+
     fun listActiveStocks(): List<StockAsset> = dataSource.connection.use { connection ->
         connection.prepareStatement("$ACTIVE_STOCKS ORDER BY market_code, ticker").use { statement ->
             statement.executeQuery().use { rows ->

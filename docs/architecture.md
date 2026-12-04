@@ -206,8 +206,34 @@ updates. Sources are the [NYSE schedule](https://www.nyse.com/trade/hours-calend
 [Nasdaq 2026 schedule](https://www.nasdaq.com/holidayandtradinghours), and
 [Nasdaq 2027 calendar](https://www.nasdaq.com/docs/2027-trading-calendar).
 
-Backend-to-Android streaming, historical data, and trade execution remain
-future work. Cryptocurrency provider selection is still open.
+### Backend-to-Android quote streaming
+
+One application-scoped broadcaster serves the authenticated quote WebSocket.
+It loads active asset IDs and tickers from PostgreSQL at startup and samples
+the current quote state through MarketDataService. It uses the shared
+in-memory quote cache, QuoteFreshnessPolicy, and TradingSessionPolicy.
+The broadcast loop performs no database or provider requests. Each
+connection consumes the same Tiingo ingestion stream indirectly through
+the cache. Restart the application to pick up active-catalog changes.
+
+The sampling interval defaults to 1,000 milliseconds and can be overridden
+with the positive integer MARKET_DATA_BROADCAST_INTERVAL_MILLIS. A sample
+includes policy-derived statuses, so time-based eligibility changes can
+produce updates without new prices. Each cycle publishes at most one batch
+containing changed quote states. The broadcaster registers each session and
+queues its snapshot under the same lock used for publishing, so subsequent
+batches follow the snapshot in order.
+
+Each session has a bounded queue. The broadcaster never waits for a client
+write. A full queue disconnects that client, which can reconnect to obtain
+a new snapshot. Ktor applies heartbeats, and the session has a separate
+write deadline and access-token deadline. During shutdown the broadcaster
+stops, discards per-session queues, and cancels its sampling job. Ktor
+closes the WebSocket connections. See [API Reference](api.md#6-market-quote-stream)
+for the wire protocol.
+
+Historical data and trade execution remain future work. Cryptocurrency
+provider selection is still open.
 
 ## 4. Core Data Flows
 

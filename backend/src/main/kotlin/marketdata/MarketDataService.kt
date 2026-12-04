@@ -47,6 +47,33 @@ internal class MarketDataService(
 
     fun currentQuote(cache: MarketQuoteCache, assetId: UUID): CachedMarketQuote = cache.currentQuote(assetId)
 
+    companion object {
+        fun currentQuoteStates(
+            cache: MarketQuoteCache,
+            assets: List<QuoteStreamAsset>,
+            tradingSession: TradingSessionPolicy,
+        ): List<QuoteStreamState> {
+            val session = tradingSession.currentStatus()
+            return assets.map { asset ->
+                val cached = cache.currentQuote(asset.id)
+                val quote = cached.quote
+                val status = if (asset.hasSupportedSession) session else TradingSessionStatus.CALENDAR_UNAVAILABLE
+                QuoteStreamState(
+                    assetId = asset.id.toString(),
+                    ticker = asset.ticker,
+                    priceUsd = quote?.priceUsd?.toPlainString(),
+                    quotedAt = quote?.quotedAt?.toString(),
+                    dayChangePct = quote?.dayChangePct?.toPlainString(),
+                    changeBasis = quote?.changeBasis,
+                    source = quote?.source,
+                    quoteStatus = cached.status,
+                    tradingSessionStatus = status,
+                    isTradable = cached.isTradingEligible && status == TradingSessionStatus.OPEN,
+                )
+            }
+        }
+    }
+
     /** Provider and database failures propagate to the caller, which can retry. */
     suspend fun bootstrap(cache: MarketQuoteCache): MarketDataBootstrapResult =
         bootstrap(cache, loadSupportedStocks())
@@ -104,5 +131,5 @@ internal class MarketDataService(
     }
 }
 
-private fun StockAsset.isSupported(): Boolean =
+internal fun StockAsset.isSupported(): Boolean =
     marketCode in supportedStockMarkets && quoteCurrency == "USD"

@@ -25,8 +25,9 @@ planned endpoints are not available until implemented.
 | POST | [`/auth/logout`](#44-logout) | Bearer access token | Implemented |
 | GET | [`/simulations/active`](#52-get-active-simulation) | Bearer access token | Implemented |
 | POST | [`/simulations`](#53-create-simulation) | Bearer access token | Implemented |
-| GET | [`/`](#8-development-endpoints) | None | Development |
-| GET | [`/json/kotlinx-serialization`](#8-development-endpoints) | None | Development |
+| GET (WebSocket) | [`/market/quotes/stream`](#6-market-quote-stream) | Bearer access token | Implemented |
+| GET | [`/`](#9-development-endpoints) | None | Development |
+| GET | [`/json/kotlinx-serialization`](#9-development-endpoints) | None | Development |
 
 ## 3. Common Request and Response Models
 
@@ -104,7 +105,7 @@ Success: `201 Created`
 | 400 | `{"error":"Invalid field","field":"nickname"}` (or `email`, `password`) |
 | 409 | `{"error":"Email is already registered"}` |
 | 415 | No application-defined JSON body |
-| 500 | Plain text; see [Error Handling](#6-error-handling) |
+| 500 | Plain text; see [Error Handling](#7-error-handling) |
 
 ### 4.2 Login
 
@@ -135,10 +136,10 @@ Response header: `Cache-Control: no-store`.
 | 401 | `{"error":"Invalid credentials"}` |
 | 415 | No application-defined JSON body |
 | 429 | No application-defined JSON body; `Retry-After: 60` |
-| 500 | Plain text; see [Error Handling](#6-error-handling) |
+| 500 | Plain text; see [Error Handling](#7-error-handling) |
 
 Unknown email and incorrect password produce the same authentication
-failure. See [Rate Limiting](#7-rate-limiting).
+failure. See [Rate Limiting](#8-rate-limiting).
 
 ### 4.3 Refresh Token
 
@@ -168,7 +169,7 @@ Response header: `Cache-Control: no-store`.
 | 400 | `{"error":"Invalid field","field":"refreshToken"}` |
 | 401 | `{"error":"Invalid refresh token"}` |
 | 415 | No application-defined JSON body |
-| 500 | Plain text; see [Error Handling](#6-error-handling) |
+| 500 | Plain text; see [Error Handling](#7-error-handling) |
 
 Client behavior:
 
@@ -193,7 +194,7 @@ The signed `sid` claim identifies the session and `sub` identifies its owner.
 |---|---|
 | 204 | Empty body. The session was revoked or was already revoked, expired, or absent. |
 | 401 | Missing, expired, or invalid access token, or missing or invalid `sid`. Check `WWW-Authenticate` for the Bearer challenge. |
-| 500 | Plain text. See [Error Handling](#6-error-handling). |
+| 500 | Plain text. See [Error Handling](#7-error-handling). |
 
 Logout revokes only the identified session. Its refresh tokens can no longer
 be used after revocation commits. Previously issued access tokens remain
@@ -244,7 +245,7 @@ No request body. Returns only the authenticated user's active simulation.
 | 200 | [SimulationResponse](#51-simulationresponse) |
 | 404 | `{"error":"Active simulation not found"}` |
 | 401 | Bearer challenge for missing or invalid access token |
-| 500 | Plain text; see [Error Handling](#6-error-handling) |
+| 500 | Plain text; see [Error Handling](#7-error-handling) |
 
 An active simulation with zero cash still returns 200. Archived simulations
 are not returned. Successful responses and the simulation-not-found
@@ -288,7 +289,7 @@ Archived runs alone do not prevent creation.
 | 401 | Bearer challenge for missing or invalid access token |
 | 409 | `{"error":"Active simulation already exists"}` |
 | 415 | No application-defined JSON body |
-| 500 | Plain text; see [Error Handling](#6-error-handling) |
+| 500 | Plain text; see [Error Handling](#7-error-handling) |
 
 Successful creation responses use `Cache-Control: no-store`.
 
@@ -306,7 +307,92 @@ Successful creation responses use `Cache-Control: no-store`.
 - Simulation reset is a separate, planned operation; creation never
   archives or replaces an existing active run.
 
-## 6. Error Handling
+## 6. Market Quote Stream
+
+Connect with a WebSocket `GET /market/quotes/stream` upgrade and send
+`Authorization: Bearer <accessToken>` in the HTTP headers. Use `wss://` in
+production. Missing, invalid, or expired access tokens receive HTTP
+`401 Unauthorized` before upgrade. A successful upgrade returns HTTP
+`101 Switching Protocols`. The stream sends JSON text frames and requires
+no application messages from the client.
+
+The first message is a `SNAPSHOT` of the latest broadcast state for every
+active asset in the startup catalog. Replace local state with the snapshot.
+Each subsequent `UPDATE` contains one or more complete quote states. Upsert
+each state by `assetId`. An asset absent from an update retains its previous
+state. Updates are batched at the configured broadcast interval, which
+defaults to one second. Freshness and session changes can produce updates
+between price ticks.
+
+```json
+{
+  "type": "SNAPSHOT",
+  "quotes": [
+    {
+      "assetId": "b69b101c-c53c-459d-89a6-eea3ce97a7de",
+      "ticker": "AAPL",
+      "priceUsd": null,
+      "quotedAt": null,
+      "dayChangePct": null,
+      "changeBasis": null,
+      "source": null,
+      "quoteStatus": "UNAVAILABLE",
+      "tradingSessionStatus": "OPEN",
+      "isTradable": false
+    }
+  ]
+}
+```
+
+| Quote field | JSON type | Meaning |
+|---|---|---|
+| `assetId` | String | Asset UUID |
+| `ticker` | String | Catalog ticker |
+| `priceUsd` | String or null | Exact plain decimal USD price per unit |
+| `quotedAt` | String or null | ISO 8601 UTC quote timestamp |
+| `dayChangePct` | String or null | Exact plain decimal percentage change when a comparison is available |
+| `changeBasis` | String or null | `PREVIOUS_CLOSE` or `ROLLING_24H` |
+| `source` | String or null | Currently `TIINGO` when a quote is available |
+| `quoteStatus` | String | `FRESH`, `STALE`, or `UNAVAILABLE` |
+| `tradingSessionStatus` | String | `OPEN`, `CLOSED`, or `CALENDAR_UNAVAILABLE` |
+| `isTradable` | Boolean | True for a fresh quote during an open supported session |
+
+With `UNAVAILABLE`, all five nullable fields are explicitly null. Stale
+quotes retain their last valid values. A quote can have a price and still
+lack both comparison fields. Catalog entries outside the supported feed
+currently have unavailable quotes and sessions. `isTradable` represents
+market-level eligibility. User-specific checks can still reject a trade.
+
+The server sends WebSocket pings every 20 seconds with a 15-second pong
+timeout. An access token expiring after upgrade closes the stream with
+`1008` (policy violation). Obtain a valid token through the HTTP
+authentication endpoints and reconnect. Code `1013` indicates that the
+catalog is still loading or the client could not keep up. Reconnect after
+a short delay and apply the new snapshot. Server shutdown can close the
+stream with `1001`, and an unexpected server failure can close it with
+`1011`. Unreachable peers may observe a transport disconnect instead
+of a close frame. Every new connection starts with its own snapshot.
+
+### Manual verification with Postman
+
+1. Run the backend with the usual database, JWT, and Tiingo configuration.
+   Use `POST /auth/login` to obtain a test account's access token.
+2. Open a Postman WebSocket request to
+   `ws://localhost:8080/market/quotes/stream`. Add the Bearer access token
+   in Headers before connecting. Confirm the first JSON frame is a
+   `SNAPSHOT`, with unavailable quote fields represented as null.
+3. Open a second WebSocket request with the same token. Confirm it receives
+   its own snapshot. During provider activity, observe changed quote states
+   in `UPDATE` frames on both connections.
+4. Connect without the header and with a deliberately invalid token.
+   Confirm both upgrades fail with HTTP 401.
+5. Disconnect one client while leaving the other connected. Reconnect the
+   first with a valid token and confirm it receives a fresh snapshot.
+6. Keep a connection open past the token's `exp` time. Confirm a `1008`
+   close and verify that a new upgrade with the expired token fails with
+   HTTP 401. Obtain a new token via HTTP and reconnect for a fresh snapshot.
+
+## 7. Error Handling
 
 The current API does not use a universal error envelope.
 
@@ -325,7 +411,7 @@ The current API does not use a universal error envelope.
 Clients should handle unexpected response bodies and transport failures
 without assuming that every error is JSON.
 
-## 7. Rate Limiting
+## 8. Rate Limiting
 
 The current Login rate limiter is in-memory, synchronized and instance-local.
 
@@ -345,7 +431,7 @@ Limits are not shared between backend instances; distributed rate limiting
 and trusted proxy handling are future decisions. Register and Refresh
 currently have no dedicated rate limiter.
 
-## 8. Development Endpoints
+## 9. Development Endpoints
 
 These unauthenticated Ktor Generator routes are temporary and are not
 production health checks.
@@ -355,7 +441,7 @@ production health checks.
 | GET | `/` | Plain text: `Hello, World!` |
 | GET | `/json/kotlinx-serialization` | JSON: `{"hello":"world"}` |
 
-## 9. Related Documentation
+## 10. Related Documentation
 
 - [Project Overview](overview.md)
 - [System Architecture](architecture.md)
