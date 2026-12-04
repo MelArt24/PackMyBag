@@ -169,7 +169,7 @@ existing database pool. The job builds its ticker subscription from the
 active supported stock catalog at startup. Restart the application to pick up
 catalog changes. Initial REST bootstrap runs alongside the shared WebSocket
 subscription. REST also runs after a confirmed resubscription and on a
-one-minute timer by default. Set MARKET_DATA_REFRESH_INTERVAL_MINUTES to a positive
+60-minute timer by default. Set MARKET_DATA_REFRESH_INTERVAL_MINUTES to a positive
 integer to change the timer.
 
 One REST worker coalesces pending refresh requests and waits at least
