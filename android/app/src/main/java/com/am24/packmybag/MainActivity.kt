@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             PackMyBagTheme {
-                PackMyBagApp(authViewModel, simulationViewModel)
+                PackMyBagApp(authViewModel, simulationViewModel, dependencies.assetCatalog, dependencies.marketQuotes.state)
             }
         }
     }

@@ -85,6 +85,22 @@ as REST requests. A second rejection before synchronization ends recovery
 for that token. Each connection requires its own initial snapshot. See the
 [wire contract](api.md#6-market-quote-stream).
 
+#### Android asset catalog and details
+
+Asset destinations use authenticated REST requests for static metadata. The
+category screen loads one list per destination and filters ticker and name
+locally. The details destination takes a UUID and loads that asset directly.
+Both destination ViewModels merge metadata with the application-scoped
+quote flow by UUID, so quote updates leave REST requests independent. The
+ViewModels clear their displayed asset state when the authentication session
+changes.
+
+During stream interruptions, the catalog remains available and retained
+prices are labeled stale. The details controls require a synchronized
+stream, a fresh quote, an open market, and server-reported market eligibility.
+The controls currently provide feedback only. See the
+[asset catalog endpoint reference](api.md#11-asset-catalog).
+
 ### 3.2 Backend Service
 
 **Status:** Under development.

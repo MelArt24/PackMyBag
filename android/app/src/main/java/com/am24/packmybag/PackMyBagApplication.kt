@@ -8,6 +8,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.am24.packmybag.data.auth.AuthApi
 import com.am24.packmybag.data.auth.AuthRepositoryImpl
 import com.am24.packmybag.data.auth.KeystoreRefreshTokenStore
+import com.am24.packmybag.data.market.AssetCatalogRepositoryImpl
 import com.am24.packmybag.data.market.MarketQuotesRepository
 import com.am24.packmybag.data.market.MarketQuotesWebSocketClient
 import kotlinx.coroutines.CoroutineScope
@@ -23,6 +24,7 @@ class PackMyBagApplication : Application(), DefaultLifecycleObserver {
             SystemClock::elapsedRealtime,
         )
     }
+    internal val assetCatalog by lazy { AssetCatalogRepositoryImpl(api.http, authRepository) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     internal val marketQuotes by lazy {
         MarketQuotesRepository(

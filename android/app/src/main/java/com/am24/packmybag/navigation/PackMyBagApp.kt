@@ -26,7 +26,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.am24.packmybag.domain.AssetCatalogRepository
+import com.am24.packmybag.domain.MarketQuotesState
 import com.am24.packmybag.domain.SessionStatus
+import kotlinx.coroutines.flow.StateFlow
 import com.am24.packmybag.R
 import com.am24.packmybag.presentation.ChooseSumToInvestScreen
 import com.am24.packmybag.presentation.auth.AuthUiState
@@ -41,7 +44,9 @@ import com.am24.packmybag.presentation.simulation.simulationProblemText
 @Composable
 internal fun PackMyBagApp(
     auth: AuthViewModel,
-    simulation: SimulationViewModel
+    simulation: SimulationViewModel,
+    catalog: AssetCatalogRepository,
+    quotes: StateFlow<MarketQuotesState>,
 ) {
     val session by auth.session.collectAsStateWithLifecycle()
     val ui by auth.ui.collectAsStateWithLifecycle()
@@ -53,7 +58,7 @@ internal fun PackMyBagApp(
             DollarLoadingIndicator()
         }
         SessionStatus.SignedOut -> AuthNavigation(auth, ui)
-        SessionStatus.SignedIn -> SimulationGate(simulation, ui, auth::signOut)
+        SessionStatus.SignedIn -> SimulationGate(simulation, catalog, quotes, ui, auth::signOut)
     }
     if (ui.busy) {
         Dialog(
@@ -71,6 +76,8 @@ internal fun PackMyBagApp(
 @Composable
 private fun SimulationGate(
     simulation: SimulationViewModel,
+    catalog: AssetCatalogRepository,
+    quotes: StateFlow<MarketQuotesState>,
     authState: AuthUiState,
     onSignOut: () -> Unit,
 ) {
@@ -97,7 +104,7 @@ private fun SimulationGate(
                     },
                 )
             }
-            is SimulationStatus.Active -> SignedInNavigation(authState, onSignOut)
+            is SimulationStatus.Active -> SignedInNavigation(current.sessionId, simulation.session, catalog, quotes, authState, onSignOut)
             is SimulationStatus.Failed -> Box(
                 Modifier.fillMaxSize().padding(24.dp),
                 contentAlignment = Alignment.Center,
@@ -169,6 +176,10 @@ private fun AuthNavigation(
 
 @Composable
 private fun SignedInNavigation(
+    sessionId: String,
+    session: StateFlow<String?>,
+    catalog: AssetCatalogRepository,
+    quotes: StateFlow<MarketQuotesState>,
     authState: AuthUiState,
     onSignOut: () -> Unit
 ) {
@@ -192,11 +203,15 @@ private fun SignedInNavigation(
         }
     ) { padding ->
         AppNavigation(
-            navController,
-            ::navigateTo,
-            authState,
-            onSignOut,
-            Modifier.padding(padding)
+            navController = navController,
+            sessionId = sessionId,
+            session = session,
+            catalog = catalog,
+            quotes = quotes,
+            onNavigate = ::navigateTo,
+            authState = authState,
+            onSignOut = onSignOut,
+            modifier = Modifier.padding(padding)
         )
     }
 }

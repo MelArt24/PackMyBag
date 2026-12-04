@@ -152,4 +152,25 @@
     <string name="simulation_service_error">Could not load or create your simulation. Try again.</string>
     <string name="simulation_conflict_error">The server reported an existing simulation, but none was found. Try again.</string>
     <string name="simulation_retry">Retry</string>
+    <string name="asset_search">Search by ticker or name</string>
+    <string name="asset_catalog_empty">No assets found.</string>
+    <string name="asset_catalog_not_found">This asset is no longer available.</string>
+    <string name="asset_catalog_connection_error">Unable to connect. Try again.</string>
+    <string name="asset_catalog_session_expired">Your session has expired. Sign in again.</string>
+    <string name="asset_catalog_error">Unable to load asset data.</string>
+    <string name="asset_listing">%1$s · %2$s</string>
+    <string name="asset_quotes_not_live">Live quotes are not currently available.</string>
+    <string name="asset_quote_unavailable">Quote unavailable</string>
+    <string name="asset_quote_stale">Last known quote · Stale</string>
+    <string name="asset_quote_fresh">Fresh quote</string>
+    <string name="asset_session_open">Market open</string>
+    <string name="asset_session_closed">Market closed · Trading unavailable</string>
+    <string name="asset_session_unavailable">Trading session unavailable</string>
+    <string name="asset_trading_unavailable">Trading unavailable</string>
+    <string name="asset_execution_unavailable">Trade execution is not available yet.</string>
+    <string name="asset_catalog_metadata">Asset information</string>
+    <string name="asset_market_code">Market</string>
+    <string name="asset_quote_currency">Quote currency</string>
+    <string name="asset_unit">Unit</string>
+    <string name="asset_quantity_step">Quantity step</string>
 </resources>
