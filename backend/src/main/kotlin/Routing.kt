@@ -1,5 +1,7 @@
 package com.am24
 
+import com.am24.assets.AssetCatalogRepository
+import com.am24.assets.assetCatalogRoutes
 import com.am24.auth.TokenResponse
 import com.am24.database.createDatabasePool
 import com.am24.login.LoginRepository
@@ -42,11 +44,13 @@ fun Application.configureRouting() {
     val refreshService = RefreshService(RefreshRepository(pool), accessTokens)
     val logoutService = LogoutService(LogoutRepository(pool))
     val simulationService = SimulationService(SimulationRepository(pool))
+    val assetCatalog = AssetCatalogRepository(pool)
 
     configureRoutes(loginService::login, refreshService::refresh, registrationService::register, logoutService::logout)
     routing {
         simulationRoutes(simulationService::findActive, simulationService::create)
         marketQuoteStreamRoutes(quoteStream)
+        assetCatalogRoutes(assetCatalog::listActive, assetCatalog::findActive)
     }
 }
 

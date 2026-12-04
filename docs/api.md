@@ -26,6 +26,8 @@ planned endpoints are not available until implemented.
 | GET | [`/simulations/active`](#52-get-active-simulation) | Bearer access token | Implemented |
 | POST | [`/simulations`](#53-create-simulation) | Bearer access token | Implemented |
 | GET (WebSocket) | [`/market/quotes/stream`](#6-market-quote-stream) | Bearer access token | Implemented |
+| GET | [`/assets`](#111-list-assets) | Bearer access token | Implemented |
+| GET | [`/assets/{id}`](#112-get-asset) | Bearer access token | Implemented |
 | GET | [`/`](#9-development-endpoints) | None | Development |
 | GET | [`/json/kotlinx-serialization`](#9-development-endpoints) | None | Development |
 
@@ -447,3 +449,68 @@ production health checks.
 - [System Architecture](architecture.md)
 - [Database Design](database.md)
 - [Backend setup and tests](../backend/README.md)
+
+## 11. Asset Catalog
+
+Send `Authorization: Bearer <accessToken>` for both endpoints. Neither
+request has a body. The catalog returns static metadata for active assets.
+Use the [market quote stream](#6-market-quote-stream) for live prices,
+percentage changes, freshness, and trading session status. Join by UUID
+using the catalog's `id` and the stream's `assetId`.
+
+### AssetResponse
+
+All fields are required JSON strings.
+
+```json
+{
+  "id": "b69b101c-c53c-459d-89a6-eea3ce97a7de",
+  "typeCode": "STOCK",
+  "ticker": "AAPL",
+  "name": "Apple Inc.",
+  "marketCode": "NASDAQ",
+  "quoteCurrency": "USD",
+  "unit": "share",
+  "quantityStep": "0.000000000001"
+}
+```
+
+`id` is the asset UUID. `typeCode` is the catalog type code. `ticker` and
+`name` identify the listing for display. `marketCode` specifies its market.
+`quoteCurrency` is the asset's original quote currency and `unit` is the
+unit of quantity. `quantityStep` is the fractional quantity increment in
+exact plain decimal notation.
+
+### 11.1 List Assets
+
+`GET /assets`
+
+| Optional query parameter | Behavior |
+|---|---|
+| `type` | Exact code from `asset_types`. The schema seeds `STOCK`, `ETF`, `CURRENCY`, `CRYPTO`, and `METAL`. Unknown and blank codes return 400. |
+| `search` | Literal, case-insensitive substring of ticker or name. Leading and trailing whitespace is removed. Blank search is ignored. Values longer than 150 characters after trimming return 400. |
+
+Both filters can be applied together. The response is ordered by ticker,
+market code, and UUID. The MVP returns the full matched list.
+
+| Status | Response |
+|---|---|
+| 200 | JSON array of AssetResponse objects, or `[]` if no active assets match. |
+| 400 | JSON `{"error":"Invalid field","field":"type"}` or the same shape with `"field":"search"`. |
+| 401 | Missing, invalid, or expired access token. See the Bearer challenge in `WWW-Authenticate`. |
+| 500 | Unexpected server failure, using the standard server error response. |
+
+### 11.2 Get Asset
+
+`GET /assets/{id}`
+
+The path parameter `id` is a hyphenated UUID. Uppercase and lowercase hex
+digits are accepted.
+
+| Status | Response |
+|---|---|
+| 200 | AssetResponse for an active asset. |
+| 400 | JSON `{"error":"Invalid field","field":"id"}` for an invalid UUID. |
+| 401 | Missing, invalid, or expired access token. See the Bearer challenge in `WWW-Authenticate`. |
+| 404 | JSON `{"error":"Asset not found"}` for a missing or inactive asset. |
+| 500 | Unexpected server failure, using the standard server error response. |

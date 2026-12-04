@@ -104,6 +104,20 @@ Responsibilities:
 
 Business rules affecting financial state must be enforced on the server.
 
+#### Asset catalog and live quotes
+
+The authenticated asset catalog reads active metadata directly from
+PostgreSQL using the application's connection pool. Catalog requests support
+filtering by type and searching by ticker or name. Asset UUIDs identify
+listings across the catalog and the quote stream. Quantity increments come
+from the catalog's stored decimal values.
+
+Current quotes come from the shared in-memory market quote cache and reach
+Android through the quote WebSocket. Catalog queries read metadata tables
+only and require no provider requests or subscriptions. See the
+[asset catalog endpoints](api.md#11-asset-catalog) and
+[quote stream contract](api.md#6-market-quote-stream).
+
 ### 3.3 PostgreSQL Database
 
 Hosting: Neon (managed PostgreSQL).
