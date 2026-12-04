@@ -1,5 +1,7 @@
-package com.am24.marketdata
+package com.am24.marketdata.tiingo
 
+import com.am24.marketdata.MarketDataSource
+import com.am24.marketdata.MarketPriceUpdate
 import java.math.BigDecimal
 import java.time.Instant
 import kotlin.test.Test

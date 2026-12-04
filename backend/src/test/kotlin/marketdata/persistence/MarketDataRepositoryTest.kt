@@ -1,5 +1,8 @@
-package com.am24.marketdata
+package com.am24.marketdata.persistence
 
+import com.am24.marketdata.ChangeBasis
+import com.am24.marketdata.MarketDataSource
+import com.am24.marketdata.MarketQuote
 import java.lang.reflect.Proxy
 import java.math.BigDecimal
 import java.sql.Connection

@@ -43,7 +43,7 @@ tasks.register<JavaExec>("tiingoQuote") {
     description = "Fetch a single AAPL quote from Tiingo for manual verification."
     javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
     classpath = sourceSets.main.get().runtimeClasspath
-    mainClass.set("com.am24.marketdata.TiingoQuoteMainKt")
+    mainClass.set("com.am24.marketdata.cli.TiingoQuoteMainKt")
 }
 
 tasks.register<JavaExec>("refreshStockQuote") {
@@ -51,7 +51,7 @@ tasks.register<JavaExec>("refreshStockQuote") {
     description = "Fetch and store one stock quote by asset UUID."
     javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
     classpath = sourceSets.main.get().runtimeClasspath
-    mainClass.set("com.am24.marketdata.RefreshStockQuoteMainKt")
+    mainClass.set("com.am24.marketdata.cli.RefreshStockQuoteMainKt")
 }
 
 tasks.register<JavaExec>("bootstrapStockQuotes") {
@@ -59,7 +59,7 @@ tasks.register<JavaExec>("bootstrapStockQuotes") {
     description = "Load initial Tiingo stock quotes into a local in-memory cache."
     javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
     classpath = sourceSets.main.get().runtimeClasspath
-    mainClass.set("com.am24.marketdata.BootstrapStockQuotesMainKt")
+    mainClass.set("com.am24.marketdata.cli.BootstrapStockQuotesMainKt")
 }
 
 tasks.register<JavaExec>("tiingoWebSocket") {
@@ -67,5 +67,5 @@ tasks.register<JavaExec>("tiingoWebSocket") {
     description = "Stream AAPL, MSFT, and NVDA reference prices from Tiingo."
     javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
     classpath = sourceSets.main.get().runtimeClasspath
-    mainClass.set("com.am24.marketdata.TiingoWebSocketMainKt")
+    mainClass.set("com.am24.marketdata.cli.TiingoWebSocketMainKt")
 }

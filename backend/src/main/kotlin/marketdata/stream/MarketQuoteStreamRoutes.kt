@@ -1,4 +1,4 @@
-package com.am24.marketdata
+package com.am24.marketdata.stream
 
 import io.ktor.server.application.Application
 import io.ktor.server.application.install

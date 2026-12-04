@@ -1,5 +1,7 @@
 package com.am24.marketdata
 
+import com.am24.marketdata.persistence.StockAsset
+import com.am24.marketdata.tiingo.TiingoException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import java.math.BigDecimal

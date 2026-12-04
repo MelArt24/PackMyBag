@@ -1,5 +1,7 @@
-package com.am24.marketdata
+package com.am24.marketdata.tiingo
 
+import com.am24.marketdata.MarketDataSource
+import com.am24.marketdata.MarketPriceUpdate
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray

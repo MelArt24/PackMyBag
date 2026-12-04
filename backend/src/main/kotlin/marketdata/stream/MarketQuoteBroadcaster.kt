@@ -1,5 +1,9 @@
-package com.am24.marketdata
+package com.am24.marketdata.stream
 
+import com.am24.marketdata.ChangeBasis
+import com.am24.marketdata.MarketDataSource
+import com.am24.marketdata.quotes.QuoteStatus
+import com.am24.marketdata.quotes.TradingSessionStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel

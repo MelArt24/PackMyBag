@@ -1,5 +1,8 @@
-package com.am24.marketdata
+package com.am24.marketdata.persistence
 
+import com.am24.marketdata.MarketQuote
+import com.am24.marketdata.isSupported
+import com.am24.marketdata.stream.QuoteStreamAsset
 import java.math.BigDecimal
 import java.sql.ResultSet
 import java.time.Instant

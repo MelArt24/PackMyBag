@@ -1,7 +1,10 @@
-package com.am24.marketdata
+package com.am24.marketdata.stream
 
 import com.am24.AccessTokens
 import com.am24.configureSecurity
+import com.am24.marketdata.MarketDataSource
+import com.am24.marketdata.quotes.QuoteStatus
+import com.am24.marketdata.quotes.TradingSessionStatus
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.websocket.WebSocketException

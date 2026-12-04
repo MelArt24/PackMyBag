@@ -1,5 +1,8 @@
-package com.am24.marketdata
+package com.am24.marketdata.tiingo
 
+import com.am24.marketdata.ChangeBasis
+import com.am24.marketdata.MarketDataSource
+import com.am24.marketdata.MarketQuote
 import kotlinx.serialization.json.JsonPrimitive
 import java.math.BigDecimal
 import java.time.Instant

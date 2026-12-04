@@ -1,5 +1,11 @@
-package com.am24.marketdata
+package com.am24.marketdata.quotes
 
+import com.am24.marketdata.MarketPriceUpdate
+import com.am24.marketdata.MarketQuote
+import com.am24.marketdata.tiingo.InitialStockQuote
+import com.am24.marketdata.tiingo.PreviousClose
+import com.am24.marketdata.tiingo.isValidAt
+import com.am24.marketdata.tiingo.toQuote
 import io.ktor.server.application.Application
 import io.ktor.util.AttributeKey
 import java.time.Duration

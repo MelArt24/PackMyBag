@@ -1,5 +1,7 @@
-package com.am24.marketdata
+package com.am24.marketdata.quotes
 
+import com.am24.marketdata.MarketPriceUpdate
+import com.am24.marketdata.MarketQuote
 import java.time.Clock
 import java.time.Duration
 

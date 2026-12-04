@@ -1,4 +1,4 @@
-package com.am24.marketdata
+package com.am24.marketdata.quotes
 
 import java.time.Clock
 import java.time.Instant

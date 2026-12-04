@@ -1,5 +1,6 @@
-package com.am24.marketdata
+package com.am24.marketdata.tiingo
 
+import com.am24.marketdata.ChangeBasis
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.call

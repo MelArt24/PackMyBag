@@ -1,6 +1,10 @@
-package com.am24.marketdata
+package com.am24.marketdata.cli
 
 import com.am24.database.createDataSource
+import com.am24.marketdata.MarketDataService
+import com.am24.marketdata.persistence.MarketDataRepository
+import com.am24.marketdata.quotes.MarketQuoteCache
+import com.am24.marketdata.tiingo.TiingoClient
 import kotlinx.coroutines.runBlocking
 
 fun main() {

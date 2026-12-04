@@ -8,9 +8,9 @@ import com.am24.login.loginRoutes
 import com.am24.logout.LogoutRepository
 import com.am24.logout.LogoutService
 import com.am24.logout.logoutRoutes
-import com.am24.marketdata.configureMarketData
-import com.am24.marketdata.configureMarketQuoteStream
-import com.am24.marketdata.marketQuoteStreamRoutes
+import com.am24.marketdata.runtime.configureMarketData
+import com.am24.marketdata.runtime.configureMarketQuoteStream
+import com.am24.marketdata.stream.marketQuoteStreamRoutes
 import com.am24.refresh.RefreshRepository
 import com.am24.refresh.RefreshService
 import com.am24.refresh.refreshRoutes
