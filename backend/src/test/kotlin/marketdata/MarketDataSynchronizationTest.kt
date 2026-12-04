@@ -5,13 +5,14 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.math.BigDecimal
+import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
@@ -24,8 +25,8 @@ class MarketDataSynchronizationTest {
     private val asset = StockAsset(UUID.randomUUID(), "aapl", "NASDAQ", "USD")
     private val otherListing = StockAsset(UUID.randomUUID(), "AAPL", "NYSE", "USD")
     private val unsupported = StockAsset(UUID.randomUUID(), "SHOP", "TSX", "CAD")
-    private val cache = MarketQuoteCache()
     private val time = Instant.parse("2026-12-03T15:00:00Z")
+    private val cache = MarketQuoteCache(QuoteFreshnessPolicy(clock = Clock.fixed(time.plusSeconds(20), ZoneOffset.UTC)))
     private val close = PreviousClose(BigDecimal("100"), LocalDate.parse("2026-12-02"))
 
     @Test
@@ -43,19 +44,21 @@ class MarketDataSynchronizationTest {
                     reply.await()
                 },
                 cache,
-                { tickers, onReconnect ->
+                { tickers, onConnectionChanged, onPrice ->
                     assertEquals(setOf("AAPL"), tickers.toSet())
-                    flow {
-                        try {
-                            emit(update("SHOP", "200", 10))
-                            emit(update("aApL", "103", 10))
-                            emit(update("AAPL", "999", 9))
-                            reconnect.complete(onReconnect)
-                            streamed.complete(Unit)
-                            awaitCancellation()
-                        } finally {
-                            stopped.complete(Unit)
+                    try {
+                        onConnectionChanged(true)
+                        onPrice(update("SHOP", "200", 10))
+                        onPrice(update("aApL", "103", 10))
+                        onPrice(update("AAPL", "999", 9))
+                        reconnect.complete {
+                            onConnectionChanged(false)
+                            onConnectionChanged(true)
                         }
+                        streamed.complete(Unit)
+                        awaitCancellation()
+                    } finally {
+                        stopped.complete(Unit)
                     }
                 },
                 requestSpacing = 10.milliseconds,
@@ -68,8 +71,10 @@ class MarketDataSynchronizationTest {
                 assertEquals("AAPL", cache.getQuote(otherListing.id)?.ticker)
                 assertNull(cache.getQuote(unsupported.id))
                 assertNull(cache.getQuote(asset.id)?.dayChangePct)
+                assertEquals(QuoteStatus.FRESH, cache.currentQuote(asset.id).status)
 
                 repeat(20) { reconnect.await().invoke() }
+                assertEquals(QuoteStatus.STALE, cache.currentQuote(asset.id).status)
                 initial.complete(listOf(initial("101", 0, close)))
                 val resync = requests.receive()
                 assertEquals(BigDecimal("3.000000"), cache.getQuote(asset.id)?.dayChangePct)
@@ -107,7 +112,7 @@ class MarketDataSynchronizationTest {
                     listOf(initial("101", count.toLong(), close))
                 },
                 cache,
-                { _, _ -> flow { awaitCancellation() } },
+                { _, _, _ -> awaitCancellation() },
                 refreshInterval = 25.milliseconds,
                 requestSpacing = 10.milliseconds,
             )

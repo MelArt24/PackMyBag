@@ -45,6 +45,8 @@ internal class MarketDataService(
             .filter { it.isSupported() }
             .groupBy({ normalizeTiingoTicker(it.ticker) }, StockAsset::id)
 
+    fun currentQuote(cache: MarketQuoteCache, assetId: UUID): CachedMarketQuote = cache.currentQuote(assetId)
+
     /** Provider and database failures propagate to the caller, which can retry. */
     suspend fun bootstrap(cache: MarketQuoteCache): MarketDataBootstrapResult =
         bootstrap(cache, loadSupportedStocks())
@@ -57,6 +59,7 @@ internal class MarketDataService(
             return MarketDataBootstrapResult(emptySet(), emptySet(), emptySet())
         }
 
+        val generation = cache.restGeneration()
         val quotes = getInitialQuotes(assetsByTicker.keys)
         val initialized = mutableSetOf<UUID>()
         val matched = mutableSetOf<UUID>()
@@ -64,7 +67,7 @@ internal class MarketDataService(
             for (assetId in assetsByTicker[initial.quote.ticker].orEmpty()) {
                 currentCoroutineContext().ensureActive()
                 matched.add(assetId)
-                if (cache.initialize(assetId, initial)) initialized.add(assetId)
+                if (cache.initialize(assetId, initial, generation)) initialized.add(assetId)
             }
         }
         val missing = assetsByTicker.values.flatten().toSet() - matched

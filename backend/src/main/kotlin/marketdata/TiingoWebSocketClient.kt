@@ -33,48 +33,49 @@ class TiingoWebSocketClient {
     private val collecting = AtomicBoolean()
 
     /** Collect once at a time per client. Cancelling collection releases the connection. */
-    fun priceUpdates(tickers: Collection<String>): Flow<MarketPriceUpdate> =
-        priceUpdates(tickers) {}
+    fun priceUpdates(tickers: Collection<String>): Flow<MarketPriceUpdate> = channelFlow {
+        streamPrices(tickers, onConnectionChanged = {}) { send(it) }
+    }
 
-    internal fun priceUpdates(
+    internal suspend fun streamPrices(
         tickers: Collection<String>,
-        onReconnect: () -> Unit,
-    ): Flow<MarketPriceUpdate> {
+        onConnectionChanged: (Boolean) -> Unit,
+        onPrice: suspend (MarketPriceUpdate) -> Unit,
+    ) {
         val subscribedTickers = tickers.mapTo(linkedSetOf(), ::normalizeTiingoTicker)
 
         require(subscribedTickers.isNotEmpty() && subscribedTickers.none { it.isEmpty() }) {
             "At least one ticker is required and tickers must not be blank"
         }
 
-        return channelFlow {
-            check(collecting.compareAndSet(false, true)) { "A Tiingo stream is already active" }
-            try {
-                val apiToken = System.getenv("TIINGO_API_TOKEN")?.trim()?.takeIf { it.isNotEmpty() }
-                    ?: throw TiingoException("TIINGO_API_TOKEN is missing")
-                val subscription = buildJsonObject {
-                    put("eventName", "subscribe")
-                    put("authorization", apiToken)
-                    putJsonObject("eventData") {
-                        put("thresholdLevel", 6)
-                        putJsonArray("tickers") { subscribedTickers.forEach { add(it) } }
-                    }
-                }.toString()
-                HttpClient(CIO) {
-                    expectSuccess = true
-                    followRedirects = false
-                    install(HttpTimeout) { connectTimeoutMillis = 3_000 }
-                    install(WebSockets) {
-                        pingIntervalMillis = 20_000
-                        maxFrameSize = 64 * 1024L
-                    }
-                }.use { client ->
-                    var previouslyConfirmed = false
-                    var backoff = 1.seconds
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        var confirmedAt: TimeSource.Monotonic.ValueTimeMark? = null
-                        try {
-                            client.webSocket("wss://api.tiingo.com/equity/intraday") {
+        check(collecting.compareAndSet(false, true)) { "A Tiingo stream is already active" }
+        try {
+            val apiToken = System.getenv("TIINGO_API_TOKEN")?.trim()?.takeIf { it.isNotEmpty() }
+                ?: throw TiingoException("TIINGO_API_TOKEN is missing")
+            val subscription = buildJsonObject {
+                put("eventName", "subscribe")
+                put("authorization", apiToken)
+                putJsonObject("eventData") {
+                    put("thresholdLevel", 6)
+                    putJsonArray("tickers") { subscribedTickers.forEach { add(it) } }
+                }
+            }.toString()
+            HttpClient(CIO) {
+                expectSuccess = true
+                followRedirects = false
+                install(HttpTimeout) { connectTimeoutMillis = 3_000 }
+                install(WebSockets) {
+                    pingIntervalMillis = 20_000
+                    maxFrameSize = 64 * 1024L
+                }
+            }.use { client ->
+                var backoff = 1.seconds
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    var confirmedAt: TimeSource.Monotonic.ValueTimeMark? = null
+                    try {
+                        client.webSocket("wss://api.tiingo.com/equity/intraday") {
+                            try {
                                 send(Frame.Text(subscription))
                                 val deadline = TimeSource.Monotonic.markNow() + 30.seconds
                                 while (true) {
@@ -95,12 +96,11 @@ class TiingoWebSocketClient {
                                     }
                                     if (value !is Frame.Text) continue
                                     when (val message = decodeTiingoWebSocketMessage(value.readText(), subscribedTickers)) {
-                                        is TiingoWebSocketMessage.Price -> this@channelFlow.send(message.update)
+                                        is TiingoWebSocketMessage.Price -> onPrice(message.update)
                                         TiingoWebSocketMessage.Subscribed -> {
                                             if (confirmedAt == null) {
                                                 confirmedAt = TimeSource.Monotonic.markNow()
-                                                if (previouslyConfirmed) onReconnect()
-                                                previouslyConfirmed = true
+                                                onConnectionChanged(true)
                                                 logger.info("Tiingo WebSocket subscription confirmed")
                                             }
                                         }
@@ -113,36 +113,38 @@ class TiingoWebSocketClient {
                                         TiingoWebSocketMessage.Heartbeat, TiingoWebSocketMessage.Ignored -> Unit
                                     }
                                 }
+                            } finally {
+                                onConnectionChanged(false)
                             }
-                        } catch (error: ResponseException) {
-                            val status = error.response.status.value
-                            if (!status.isRetryable()) {
-                                throw TiingoException("Tiingo rejected the WebSocket upgrade (HTTP $status)")
-                            }
-                        } catch (_: IOException) {
-                            // Retry network failures without logging provider payloads.
-                        } catch (_: UnresolvedAddressException) {
-                            // DNS failures may recover.
-                        } catch (_: WebSocketException) {
-                            // The upgrade or socket failed before a stream could continue.
-                        } catch (_: ClosedSendChannelException) {
-                            // The peer may close before the subscription can be sent.
-                        } catch (_: CancellationException) {
-                            // A socket can cancel its channels independently of the collector.
-                            currentCoroutineContext().ensureActive()
                         }
+                    } catch (error: ResponseException) {
+                        val status = error.response.status.value
+                        if (!status.isRetryable()) {
+                            throw TiingoException("Tiingo rejected the WebSocket upgrade (HTTP $status)")
+                        }
+                    } catch (_: IOException) {
+                        // Retry network failures without logging provider payloads.
+                    } catch (_: UnresolvedAddressException) {
+                        // DNS failures may recover.
+                    } catch (_: WebSocketException) {
+                        // The upgrade or socket failed before a stream could continue.
+                    } catch (_: ClosedSendChannelException) {
+                        // The peer may close before the subscription can be sent.
+                    } catch (_: CancellationException) {
+                        // A socket can cancel its channels independently of the collector.
                         currentCoroutineContext().ensureActive()
-                        if (confirmedAt?.elapsedNow()?.let { it >= 60.seconds } == true) {
-                            backoff = 1.seconds
-                        }
-                        logger.warn("Tiingo WebSocket ended or failed. Reconnecting in {}.", backoff)
-                        delay(backoff)
-                        backoff = (backoff * 2).coerceAtMost(60.seconds)
                     }
+                    currentCoroutineContext().ensureActive()
+                    if (confirmedAt?.elapsedNow()?.let { it >= 60.seconds } == true) {
+                        backoff = 1.seconds
+                    }
+                    logger.warn("Tiingo WebSocket ended or failed. Reconnecting in {}.", backoff)
+                    delay(backoff)
+                    backoff = (backoff * 2).coerceAtMost(60.seconds)
                 }
-            } finally {
-                collecting.set(false)
             }
+        } finally {
+            collecting.set(false)
         }
     }
 

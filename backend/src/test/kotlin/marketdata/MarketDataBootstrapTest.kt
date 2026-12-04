@@ -3,8 +3,10 @@ package com.am24.marketdata
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import java.math.BigDecimal
+import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -21,7 +23,9 @@ class MarketDataBootstrapTest {
         "AAPL", BigDecimal("101.01"), Instant.parse("2026-12-03T15:00:00Z"),
         null, null, MarketDataSource.TIINGO,
     )
-    private val cache = MarketQuoteCache()
+    private val cache = MarketQuoteCache(QuoteFreshnessPolicy(clock = Clock.fixed(
+        quote.quotedAt.plusSeconds(10), ZoneOffset.UTC,
+    )))
 
     @Test
     fun resolvesAssetIdsAndInitializesOnlyReturnedSupportedQuotes() = runBlocking {

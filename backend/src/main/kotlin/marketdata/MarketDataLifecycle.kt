@@ -26,7 +26,7 @@ internal fun Application.configureMarketData(dataSource: DataSource) {
             TiingoClient().use { rest ->
                 val service = MarketDataService(MarketDataRepository(dataSource), rest)
                 MarketDataSynchronization(
-                    service, marketQuoteCache, TiingoWebSocketClient()::priceUpdates, minutes.minutes,
+                    service, marketQuoteCache, TiingoWebSocketClient()::streamPrices, minutes.minutes,
                 ).run()
             }
         } catch (_: TiingoException) {

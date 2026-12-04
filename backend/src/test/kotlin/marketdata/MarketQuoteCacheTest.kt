@@ -1,7 +1,9 @@
 package com.am24.marketdata
 
 import java.math.BigDecimal
+import java.time.Clock
 import java.time.Instant
+import java.time.ZoneOffset
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -13,7 +15,6 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class MarketQuoteCacheTest {
-    private val cache = MarketQuoteCache()
     private val assetId = UUID.randomUUID()
     private val quote = MarketPriceUpdate(
         "AAPL",
@@ -25,6 +26,9 @@ class MarketQuoteCacheTest {
         priceUsd = BigDecimal("348.230000000200"),
         quotedAt = quote.quotedAt.plusNanos(1),
     )
+    private val cache = MarketQuoteCache(QuoteFreshnessPolicy(clock = Clock.fixed(
+        quote.quotedAt.plusSeconds(1), ZoneOffset.UTC,
+    )))
 
     @Test
     fun acceptsInitialUpdate() {

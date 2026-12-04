@@ -56,6 +56,13 @@ Confirmed rules:
 - Purchases cannot exceed the available virtual cash balance.
 - Sales cannot exceed the quantity currently held.
 - Transactions use market-based asset prices.
+- Both buys and sells of supported US-listed stocks and ETFs require a fresh
+  quote and an open regular trading session. Sessions run Monday through Friday
+  from 09:30 inclusive to 16:00 exclusive in America/New_York, subject to
+  exchange holidays and scheduled early closures.
+- Extended-hours and overnight stock and ETF trades are outside the simulation.
+  Market-data collection and display continue outside regular trading hours.
+  These trading-hour restrictions apply to US-listed stocks and ETFs.
 - Missing or stale price data must not be used to execute transactions.
 - Duplicate transaction requests must not create duplicate trades.
 - Trading operations must maintain consistent balances and holdings.
@@ -133,7 +140,7 @@ General requirements:
 - Market data must be obtained from an appropriate external provider.
 - Price freshness must be checked before executing transactions.
 - The application must handle unavailable or outdated prices.
-- Stock market schedules must be considered when processing market data.
+- Stock market schedules govern simulated trade execution.
 - Data refresh intervals depend on provider capabilities and operational limits.
 
 ## 8. System Components
@@ -154,7 +161,7 @@ Detailed implementation decisions belong in `architecture.md` and `database.md`.
 The following topics require further specification:
 
 - Cryptocurrency market-data provider.
-- Market-data caching, refresh intervals, and quote freshness policies.
+- Market-data policies for future asset classes.
 - Cryptocurrency liquidity and purchase limits.
 - Exact achievement definitions and XP rewards.
 - Dividend processing rules.

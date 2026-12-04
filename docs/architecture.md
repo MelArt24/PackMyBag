@@ -11,7 +11,7 @@ All financial operations use virtual funds. No real trades are executed.
 **Current status:** The Android application and Ktor backend are under
 development. PostgreSQL integration, registration, login, token refresh, and
 logout are implemented. The backend can initialize its in-memory stock
-quote cache using a Tiingo REST batch request. Trading operations and cloud
+quote cache using Tiingo REST and WebSocket updates and evaluate quote freshness and US equity sessions. Trading operations and cloud
 deployment remain planned.
 
 ## 2. High-Level Architecture
@@ -169,7 +169,7 @@ existing database pool. The job builds its ticker subscription from the
 active supported stock catalog at startup. Restart the application to pick up
 catalog changes. Initial REST bootstrap runs alongside the shared WebSocket
 subscription. REST also runs after a confirmed resubscription and on a
-60-minute timer. Set MARKET_DATA_REFRESH_INTERVAL_MINUTES to a positive
+one-minute timer by default. Set MARKET_DATA_REFRESH_INTERVAL_MINUTES to a positive
 integer to change the timer.
 
 One REST worker coalesces pending refresh requests and waits at least
@@ -179,9 +179,35 @@ waits for Retry-After or defaults to 60 seconds. Partial batches preserve
 available cached values. The Ktor shutdown lifecycle cancels the worker and
 stream and releases the Tiingo clients. Synchronization writes to memory.
 
-Backend-to-Android streaming, historical data, freshness checks, and
-market-session policies remain future work. Cryptocurrency provider selection
-is still open.
+`MarketDataService.currentQuote` reads the latest valid cached quote and
+evaluates freshness on demand. The maximum age defaults to 120 seconds
+(inclusive) and is configurable with `MARKET_DATA_MAX_QUOTE_AGE_SECONDS`.
+Missing or invalid quotes are `UNAVAILABLE` and carry no price. Future-dated
+updates are discarded. Valid quotes remain available for display and become
+`STALE` when too old, when the WebSocket subscription is unhealthy, or when
+the asset's quote has yet to be confirmed after a reconnect. A valid update
+or REST resynchronization must confirm the current price for each asset.
+A REST request that began on an earlier connection cannot confirm prices
+for the new connection. Only `FRESH` quotes are eligible under this policy.
+
+`TradingSessionPolicy` independently reports the regular session status for
+supported US-listed stocks and ETFs. Both buys and sells must eventually
+require an open session and a fresh quote. The regular session runs weekdays
+from 09:30 inclusive until 16:00 exclusive in `America/New_York`, with
+daylight saving handled by the time zone. Scheduled holidays are closed
+and scheduled early closures end the session at 13:00 Eastern. Quote
+collection and display run independently of session hours.
+
+The local calendar covers 2026 and 2027. Outside those years, the policy
+reports `CALENDAR_UNAVAILABLE` and trading must be rejected. Before the
+coverage ends, verify and add the next year's holidays and early closes
+and update the boundary tests. Apply schedule revisions through code
+updates. Sources are the [NYSE schedule](https://www.nyse.com/trade/hours-calendars),
+[Nasdaq 2026 schedule](https://www.nasdaq.com/holidayandtradinghours), and
+[Nasdaq 2027 calendar](https://www.nasdaq.com/docs/2027-trading-calendar).
+
+Backend-to-Android streaming, historical data, and trade execution remain
+future work. Cryptocurrency provider selection is still open.
 
 ## 4. Core Data Flows
 
@@ -262,7 +288,7 @@ session revocation remains planned.
 
 1. The user submits a trade request.
 2. The backend authenticates the user and identifies the active simulation.
-3. The backend validates the asset, quantity, applicable trading limits, and price freshness.
+3. The backend validates the asset, quantity, applicable trading limits, session status for US-listed stocks and ETFs, and price freshness.
 4. The backend verifies the available balance or holdings.
 5. The backend atomically records the transaction and updates the simulation's financial state.
 6. The result is returned to the Android application.

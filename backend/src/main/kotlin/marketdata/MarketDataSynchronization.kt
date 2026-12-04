@@ -4,7 +4,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
 import java.sql.SQLException
@@ -16,7 +15,11 @@ import kotlin.time.Duration.Companion.seconds
 internal class MarketDataSynchronization(
     private val service: MarketDataService,
     private val cache: MarketQuoteCache,
-    private val priceUpdates: (Collection<String>, () -> Unit) -> Flow<MarketPriceUpdate>,
+    private val streamPrices: suspend (
+        Collection<String>,
+        (Boolean) -> Unit,
+        suspend (MarketPriceUpdate) -> Unit,
+    ) -> Unit,
     private val refreshInterval: Duration = 60.minutes,
     private val requestSpacing: Duration = 30.seconds,
 ) {
@@ -38,7 +41,9 @@ internal class MarketDataSynchronization(
         }
         launch {
             try {
-                priceUpdates(assetsByTicker.keys) { refreshRequests.trySend(Unit) }.collect { update ->
+                streamPrices(assetsByTicker.keys, { connected ->
+                    if (cache.setConnected(connected)) refreshRequests.trySend(Unit)
+                }) { update ->
                     val ticker = normalizeTiingoTicker(update.ticker)
                     for (assetId in assetsByTicker[ticker].orEmpty()) {
                         cache.update(assetId, update.copy(ticker = ticker))
@@ -53,6 +58,8 @@ internal class MarketDataSynchronization(
                 )
             } catch (failure: Exception) {
                 logger.error("Market data stream failed ({})", failure.javaClass.simpleName)
+            } finally {
+                cache.setConnected(false)
             }
         }
 
