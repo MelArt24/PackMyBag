@@ -13,41 +13,45 @@ internal val Application.marketQuoteCache: MarketQuoteCache
     get() = attributes.computeIfAbsent(marketQuoteCacheKey) { MarketQuoteCache() }
 
 internal class MarketQuoteCache {
-    private val quotes = ConcurrentHashMap<UUID, MarketPriceUpdate>()
-    private val previousCloses = ConcurrentHashMap<UUID, ObservedClose>()
+    private val quotes = ConcurrentHashMap<UUID, Entry>()
 
     private data class ObservedClose(val close: PreviousClose, val quotedAt: Instant)
+    private data class Entry(val price: MarketPriceUpdate, val observedClose: ObservedClose?)
 
     fun initialize(assetId: UUID, initial: InitialStockQuote): Boolean {
         val quote = initial.quote
-        initial.previousClose?.let { close ->
-            previousCloses.compute(assetId) { _, current ->
-                if (current == null || close.date > current.close.date ||
-                    (close.date == current.close.date && quote.quotedAt > current.quotedAt)
-                ) ObservedClose(close, quote.quotedAt) else current
-            }
-        }
-        return update(assetId, MarketPriceUpdate(quote.ticker, quote.priceUsd, quote.quotedAt, quote.source))
+        val price = MarketPriceUpdate(quote.ticker, quote.priceUsd, quote.quotedAt, quote.source)
+        val close = initial.previousClose?.takeIf { it.isValidAt(quote.quotedAt) }
+            ?.let { ObservedClose(it, quote.quotedAt) }
+        return merge(assetId, price, close)
     }
 
-    fun previousClose(assetId: UUID): PreviousClose? = previousCloses[assetId]?.close
+    fun previousClose(assetId: UUID): PreviousClose? = quotes[assetId]?.observedClose?.close
 
     /** Returns true when the update is inserted or replaces a strictly older quote. */
-    fun update(assetId: UUID, update: MarketPriceUpdate): Boolean {
+    fun update(assetId: UUID, update: MarketPriceUpdate): Boolean = merge(assetId, update, null)
+
+    private fun merge(assetId: UUID, price: MarketPriceUpdate, close: ObservedClose?): Boolean {
+        if (price.priceUsd.signum() <= 0) return false
         var accepted = false
         quotes.compute(assetId) { _, current ->
-            if (current == null || update.quotedAt.isAfter(current.quotedAt)) {
-                accepted = true
-                update
-            } else {
-                current
-            }
+            accepted = current == null || price.quotedAt > current.price.quotedAt
+            val existingClose = current?.observedClose
+            val newestClose = if (close != null && (existingClose == null ||
+                    close.close.date > existingClose.close.date ||
+                    (close.close.date == existingClose.close.date && close.quotedAt > existingClose.quotedAt))
+            ) close else existingClose
+            Entry(if (accepted) price else checkNotNull(current).price, newestClose)
         }
         return accepted
     }
 
-    fun get(assetId: UUID): MarketPriceUpdate? = quotes[assetId]
+    fun get(assetId: UUID): MarketPriceUpdate? = quotes[assetId]?.price
+
+    fun getQuote(assetId: UUID): MarketQuote? = quotes[assetId]?.let { entry ->
+        entry.price.toQuote(entry.observedClose?.close)
+    }
 
     /** Returns a detached copy. Concurrent writes may appear at different times across assets. */
-    fun snapshot(): Map<UUID, MarketPriceUpdate> = HashMap(quotes)
+    fun snapshot(): Map<UUID, MarketPriceUpdate> = quotes.mapValues { it.value.price }
 }

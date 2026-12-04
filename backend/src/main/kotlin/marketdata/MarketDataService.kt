@@ -40,11 +40,19 @@ internal class MarketDataService(
             client::getInitialQuotes,
         )
 
-    /** Provider and database failures propagate to the caller, which can retry. */
-    suspend fun bootstrap(cache: MarketQuoteCache): MarketDataBootstrapResult {
-        val assetsByTicker = withContext(Dispatchers.IO) { listActiveStocks() }
+    suspend fun loadSupportedStocks(): Map<String, List<UUID>> =
+        withContext(Dispatchers.IO) { listActiveStocks() }
             .filter { it.isSupported() }
-            .groupBy { normalizeTiingoTicker(it.ticker) }
+            .groupBy({ normalizeTiingoTicker(it.ticker) }, StockAsset::id)
+
+    /** Provider and database failures propagate to the caller, which can retry. */
+    suspend fun bootstrap(cache: MarketQuoteCache): MarketDataBootstrapResult =
+        bootstrap(cache, loadSupportedStocks())
+
+    suspend fun bootstrap(
+        cache: MarketQuoteCache,
+        assetsByTicker: Map<String, List<UUID>>,
+    ): MarketDataBootstrapResult {
         if (assetsByTicker.isEmpty()) {
             return MarketDataBootstrapResult(emptySet(), emptySet(), emptySet())
         }
@@ -53,13 +61,13 @@ internal class MarketDataService(
         val initialized = mutableSetOf<UUID>()
         val matched = mutableSetOf<UUID>()
         for (initial in quotes) {
-            for (asset in assetsByTicker[initial.quote.ticker].orEmpty()) {
+            for (assetId in assetsByTicker[initial.quote.ticker].orEmpty()) {
                 currentCoroutineContext().ensureActive()
-                matched.add(asset.id)
-                if (cache.initialize(asset.id, initial)) initialized.add(asset.id)
+                matched.add(assetId)
+                if (cache.initialize(assetId, initial)) initialized.add(assetId)
             }
         }
-        val missing = assetsByTicker.values.flatten().map { it.id }.toSet() - matched
+        val missing = assetsByTicker.values.flatten().toSet() - matched
         return MarketDataBootstrapResult(initialized, matched - initialized, missing)
     }
 

@@ -17,8 +17,20 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.IOException
 import java.nio.channels.UnresolvedAddressException
+import java.time.Instant
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
-class TiingoException(message: String) : RuntimeException(message)
+class TiingoException internal constructor(
+    message: String,
+    internal val retryable: Boolean,
+    internal val retryAfter: Duration? = null,
+) : RuntimeException(message) {
+    constructor(message: String) : this(message, retryable = false)
+}
 
 class TiingoClient internal constructor(
     private val apiToken: String,
@@ -66,8 +78,17 @@ class TiingoClient internal constructor(
                     200 -> response.bodyAsText()
                     204 -> throw TiingoException("Tiingo returned an empty response")
                     401, 403 -> throw TiingoException("Tiingo denied access (HTTP $status)")
-                    429 -> throw TiingoException("Tiingo rate limit exceeded (HTTP 429)")
-                    in 500..599 -> throw TiingoException("Tiingo server error (HTTP $status)")
+                    429 -> throw TiingoException(
+                        "Tiingo rate limit exceeded (HTTP 429)",
+                        retryable = true,
+                        retryAfter = response.headers[HttpHeaders.RetryAfter].retryAfter() ?: 60.seconds,
+                    )
+                    408 -> throw TiingoException("Tiingo request timed out (HTTP 408)", retryable = true)
+                    in 500..599 -> throw TiingoException(
+                        "Tiingo server error (HTTP $status)",
+                        retryable = true,
+                        retryAfter = response.headers[HttpHeaders.RetryAfter].retryAfter(),
+                    )
                     else -> throw TiingoException("Unexpected Tiingo status (HTTP $status)")
                 }
             }
@@ -78,13 +99,24 @@ class TiingoClient internal constructor(
                     "Tiingo request timed out"
                 else -> "Tiingo network request failed"
             }
-            throw TiingoException(message)
+            throw TiingoException(message, retryable = true)
         } catch (_: UnresolvedAddressException) {
             currentCoroutineContext().ensureActive()
-            throw TiingoException("Tiingo host could not be resolved")
+            throw TiingoException("Tiingo host could not be resolved", retryable = true)
         }
 
     override fun close() {
         httpClient.close()
+    }
+}
+
+private fun String?.retryAfter(): Duration? {
+    val value = this?.trim() ?: return null
+    value.toLongOrNull()?.let { return it.coerceAtLeast(0).seconds }
+    return try {
+        val retryAt = ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant()
+        java.time.Duration.between(Instant.now(), retryAt).seconds.coerceAtLeast(0).seconds + 1.seconds
+    } catch (_: DateTimeParseException) {
+        null
     }
 }

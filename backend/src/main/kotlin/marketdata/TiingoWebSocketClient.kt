@@ -33,7 +33,13 @@ class TiingoWebSocketClient {
     private val collecting = AtomicBoolean()
 
     /** Collect once at a time per client. Cancelling collection releases the connection. */
-    fun priceUpdates(tickers: Collection<String>): Flow<MarketPriceUpdate> {
+    fun priceUpdates(tickers: Collection<String>): Flow<MarketPriceUpdate> =
+        priceUpdates(tickers) {}
+
+    internal fun priceUpdates(
+        tickers: Collection<String>,
+        onReconnect: () -> Unit,
+    ): Flow<MarketPriceUpdate> {
         val subscribedTickers = tickers.mapTo(linkedSetOf(), ::normalizeTiingoTicker)
 
         require(subscribedTickers.isNotEmpty() && subscribedTickers.none { it.isEmpty() }) {
@@ -62,6 +68,7 @@ class TiingoWebSocketClient {
                         maxFrameSize = 64 * 1024L
                     }
                 }.use { client ->
+                    var previouslyConfirmed = false
                     var backoff = 1.seconds
                     while (true) {
                         currentCoroutineContext().ensureActive()
@@ -92,6 +99,8 @@ class TiingoWebSocketClient {
                                         TiingoWebSocketMessage.Subscribed -> {
                                             if (confirmedAt == null) {
                                                 confirmedAt = TimeSource.Monotonic.markNow()
+                                                if (previouslyConfirmed) onReconnect()
+                                                previouslyConfirmed = true
                                                 logger.info("Tiingo WebSocket subscription confirmed")
                                             }
                                         }

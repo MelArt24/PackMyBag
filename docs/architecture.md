@@ -119,8 +119,10 @@ their initial quotes in one REST request. It matches quotes by normalized
 ticker and updates the cache by asset UUID. Invalid or missing rows allow
 partial initialization. The result reports updated, retained, and missing
 asset IDs. Provider and database failures propagate to the caller for retry.
-The cache preserves equal or newer prices and retains valid previous close
-prices and dates independently. Bootstrap is invoked on demand.
+The cache accepts strictly newer prices. Previous closes are ordered by close
+date and then by the REST quote timestamp. A single immutable cache entry
+combines both values per asset. MarketQuoteCache.getQuote(assetId) derives
+the percentage from that entry and preserves the price timestamp and source.
 
 The client maps `tngoLast` to a USD `BigDecimal` and converts the quote's
 offset timestamp to an `Instant`. It reports percentage change to six
@@ -162,11 +164,24 @@ The `tiingoQuote` and `refreshStockQuote` diagnostics remain available.
 The latter uses the existing `asset_quotes` repository for manual storage.
 Periodic persistence of current quotes is deferred until after the MVP.
 
-Tiingo WebSocket updates are intended to supply subsequent reference prices.
-Connecting those updates to the cache and delivering live quotes to Android
-over a backend WebSocket are planned. Scheduled refresh, historical data,
-freshness checks, and market-session policies remain future work.
-Cryptocurrency provider selection is still open.
+Ktor starts one background synchronization job per application using the
+existing database pool. The job builds its ticker subscription from the
+active supported stock catalog at startup. Restart the application to pick up
+catalog changes. Initial REST bootstrap runs alongside the shared WebSocket
+subscription. REST also runs after a confirmed resubscription and on a
+60-minute timer. Set MARKET_DATA_REFRESH_INTERVAL_MINUTES to a positive
+integer to change the timer.
+
+One REST worker coalesces pending refresh requests and waits at least
+30 seconds after a synchronization cycle before starting the next one.
+Transient REST errors receive up to two retries with backoff. HTTP 429
+waits for Retry-After or defaults to 60 seconds. Partial batches preserve
+available cached values. The Ktor shutdown lifecycle cancels the worker and
+stream and releases the Tiingo clients. Synchronization writes to memory.
+
+Backend-to-Android streaming, historical data, freshness checks, and
+market-session policies remain future work. Cryptocurrency provider selection
+is still open.
 
 ## 4. Core Data Flows
 

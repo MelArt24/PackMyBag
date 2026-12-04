@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.OffsetDateTime
@@ -98,34 +99,29 @@ private fun TiingoQuoteDto.toInitialStockQuote(requestedTicker: String): Initial
 
     val previousClose = prevClose.positiveDecimalOrNull()
     val closeDate = prevDate.closeDateOrNull()
-    val quotedInEasternTime = quotedAt.atZone(easternTime)
-    val quoteDate = quotedInEasternTime.toLocalDate()
-    // Tiingo switches to the current day's official close at 8 p.m. Eastern.
-    val latestCloseDate = if (quotedInEasternTime.toLocalTime() < overnightStart) {
-        quoteDate.minusDays(1)
-    } else {
-        quoteDate
-    }
-    val close = if (previousClose != null && closeDate != null && closeDate <= latestCloseDate) {
-        PreviousClose(previousClose, closeDate)
+    val close = if (previousClose != null && closeDate != null) {
+        PreviousClose(previousClose, closeDate).takeIf { it.isValidAt(quotedAt) }
     } else {
         null
     }
-    val dayChangePct = close?.let {
-        price.subtract(it.priceUsd)
-            .movePointRight(2)
-            .divide(it.priceUsd, 6, RoundingMode.HALF_UP)
-    }
+    val update = MarketPriceUpdate(ticker, price, quotedAt, MarketDataSource.TIINGO)
+    return InitialStockQuote(update.toQuote(close), close)
+}
 
-    val quote = MarketQuote(
-        ticker = ticker,
-        priceUsd = price,
-        quotedAt = quotedAt,
-        dayChangePct = dayChangePct,
-        changeBasis = dayChangePct?.let { ChangeBasis.PREVIOUS_CLOSE },
-        source = MarketDataSource.TIINGO
-    )
-    return InitialStockQuote(quote, close)
+internal fun PreviousClose.isValidAt(quotedAt: Instant): Boolean {
+    val eastern = quotedAt.atZone(easternTime)
+    // Tiingo switches to the current day's official close at 8 p.m. Eastern.
+    val date = eastern.toLocalDate()
+    val latestCloseDate = if (eastern.toLocalTime() < overnightStart) date.minusDays(1) else date
+    return priceUsd.signum() > 0 && this.date <= latestCloseDate
+}
+
+internal fun MarketPriceUpdate.toQuote(close: PreviousClose?): MarketQuote {
+    val dayChangePct = close?.takeIf { it.isValidAt(quotedAt) }?.let {
+        priceUsd.subtract(it.priceUsd).movePointRight(2).divide(it.priceUsd, 6, RoundingMode.HALF_UP)
+    }
+    return MarketQuote(ticker, priceUsd, quotedAt, dayChangePct,
+        dayChangePct?.let { ChangeBasis.PREVIOUS_CLOSE }, source)
 }
 
 internal fun JsonElement?.positiveDecimalOrNull(): BigDecimal? {
