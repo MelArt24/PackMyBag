@@ -1,7 +1,6 @@
 package com.am24.marketdata.stream
 
 import com.am24.marketdata.ChangeBasis
-import com.am24.marketdata.MarketDataService
 import com.am24.marketdata.MarketDataSource
 import com.am24.marketdata.MarketPriceUpdate
 import com.am24.marketdata.quotes.MarketQuoteCache
@@ -12,16 +11,6 @@ import com.am24.marketdata.quotes.TradingSessionStatus
 import com.am24.marketdata.runtime.installMarketQuoteStream
 import io.ktor.server.config.MapApplicationConfig
 import io.ktor.server.testing.testApplication
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.Duration
@@ -38,6 +27,16 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 class MarketQuoteBroadcasterTest {
     private val first = QuoteStreamAsset(UUID.randomUUID(), "AAPL", true)
@@ -220,7 +219,7 @@ class MarketQuoteBroadcasterTest {
         assertEquals("finished", runUntilQuoteTokenExpires(clock.instant().plusSeconds(1), clock) { "finished" })
     }
 
-    private fun states() = MarketDataService.currentQuoteStates(cache, listOf(first, second, unsupported), policy)
+    private fun states() = readQuoteStreamStates(cache, listOf(first, second, unsupported), policy)
 
     private class MutableClock(var now: Instant) : Clock() {
         override fun instant(): Instant = now

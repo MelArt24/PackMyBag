@@ -1,13 +1,11 @@
 package com.am24.marketdata
 
 import com.am24.marketdata.persistence.StockAsset
+import com.am24.marketdata.quotes.InitialStockQuote
 import com.am24.marketdata.quotes.MarketQuoteCache
+import com.am24.marketdata.quotes.PreviousClose
 import com.am24.marketdata.quotes.QuoteFreshnessPolicy
-import com.am24.marketdata.tiingo.InitialStockQuote
-import com.am24.marketdata.tiingo.PreviousClose
 import com.am24.marketdata.tiingo.TiingoException
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.runBlocking
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant
@@ -19,6 +17,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 
 class MarketDataBootstrapTest {
     private val apple = StockAsset(UUID.randomUUID(), "aapl", "NASDAQ", "USD")
@@ -81,10 +81,7 @@ class MarketDataBootstrapTest {
     }
 
     private fun service(fetch: suspend (Collection<String>) -> List<InitialStockQuote>) =
-        MarketDataService(
-            findActiveStock = { error("Unexpected asset lookup") },
-            getQuote = { error("Unexpected single quote request") },
-            upsertQuote = { _, _ -> error("Unexpected quote write") },
+        StockQuoteBootstrap(
             listActiveStocks = { listOf(apple, microsoft, unsupported) },
             getInitialQuotes = fetch,
         )

@@ -1,24 +1,24 @@
 package com.am24.marketdata.runtime
 
-import com.am24.marketdata.MarketDataService
 import com.am24.marketdata.MarketPriceUpdate
+import com.am24.marketdata.StockQuoteBootstrap
 import com.am24.marketdata.quotes.MarketQuoteCache
 import com.am24.marketdata.tiingo.TiingoException
 import com.am24.marketdata.tiingo.normalizeTiingoTicker
+import java.sql.SQLException
+import java.util.UUID
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
-import java.sql.SQLException
-import java.util.UUID
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 
 internal class MarketDataSynchronization(
-    private val service: MarketDataService,
+    private val bootstrap: StockQuoteBootstrap,
     private val cache: MarketQuoteCache,
     private val streamPrices: suspend (
         Collection<String>,
@@ -76,7 +76,7 @@ internal class MarketDataSynchronization(
     private suspend fun synchronizeQuotes(assetsByTicker: Map<String, List<UUID>>): Duration {
         for (attempt in 1..3) {
             try {
-                val result = service.bootstrap(cache, assetsByTicker)
+                val result = bootstrap.bootstrap(cache, assetsByTicker)
                 logger.info(
                     "Market data REST synchronization finished (updated={}, retained={}, absent from response={})",
                     result.initialized.size, result.retained.size, result.missing.size,
@@ -105,7 +105,7 @@ internal class MarketDataSynchronization(
         var backoff = 1.seconds
         while (true) {
             try {
-                return service.loadSupportedStocks()
+                return bootstrap.loadSupportedStocks()
             } catch (_: SQLException) {
                 logger.warn("Could not load active stocks. Retrying in {}.", backoff)
                 delay(backoff)

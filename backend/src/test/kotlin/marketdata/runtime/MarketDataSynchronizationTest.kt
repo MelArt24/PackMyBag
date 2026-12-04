@@ -1,25 +1,18 @@
 package com.am24.marketdata.runtime
 
 import com.am24.marketdata.ChangeBasis
-import com.am24.marketdata.MarketDataService
 import com.am24.marketdata.MarketDataSource
 import com.am24.marketdata.MarketPriceUpdate
+import com.am24.marketdata.StockQuoteBootstrap
 import com.am24.marketdata.persistence.StockAsset
+import com.am24.marketdata.quotes.InitialStockQuote
 import com.am24.marketdata.quotes.MarketQuoteCache
+import com.am24.marketdata.quotes.PreviousClose
 import com.am24.marketdata.quotes.QuoteFreshnessPolicy
 import com.am24.marketdata.quotes.QuoteStatus
-import com.am24.marketdata.tiingo.InitialStockQuote
-import com.am24.marketdata.tiingo.PreviousClose
+import com.am24.marketdata.quotes.toQuote
 import com.am24.marketdata.tiingo.TiingoException
-import com.am24.marketdata.tiingo.toQuote
 import io.ktor.server.testing.testApplication
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant
@@ -32,6 +25,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 class MarketDataSynchronizationTest {
     private val asset = StockAsset(UUID.randomUUID(), "aapl", "NASDAQ", "USD")
@@ -180,10 +180,7 @@ class MarketDataSynchronizationTest {
     }
 
     private fun service(fetch: suspend (Collection<String>) -> List<InitialStockQuote>) =
-        MarketDataService(
-            findActiveStock = { error("Unexpected single asset lookup") },
-            getQuote = { error("Unexpected single quote request") },
-            upsertQuote = { _, _ -> error("Unexpected persistence") },
+        StockQuoteBootstrap(
             listActiveStocks = { listOf(asset, otherListing, unsupported) },
             getInitialQuotes = fetch,
         )

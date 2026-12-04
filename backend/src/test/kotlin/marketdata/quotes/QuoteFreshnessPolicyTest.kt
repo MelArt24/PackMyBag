@@ -1,11 +1,8 @@
 package com.am24.marketdata.quotes
 
-import com.am24.marketdata.MarketDataService
 import com.am24.marketdata.MarketDataSource
 import com.am24.marketdata.MarketPriceUpdate
-import com.am24.marketdata.tiingo.InitialStockQuote
-import com.am24.marketdata.tiingo.toQuote
-import kotlinx.coroutines.runBlocking
+import com.am24.marketdata.StockQuoteBootstrap
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.Duration
@@ -18,6 +15,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
 
 class QuoteFreshnessPolicyTest {
     private val now = Instant.parse("2026-12-03T22:00:00Z")
@@ -26,10 +24,7 @@ class QuoteFreshnessPolicyTest {
     private val asset = UUID.randomUUID()
     private val other = UUID.randomUUID()
     private val price = MarketPriceUpdate("AAPL", BigDecimal("100"), now, MarketDataSource.TIINGO)
-    private val service = MarketDataService(
-        findActiveStock = { error("Unexpected asset lookup") },
-        getQuote = { error("Unexpected single quote request") },
-        upsertQuote = { _, _ -> error("Unexpected quote persistence") },
+    private val bootstrap = StockQuoteBootstrap(
         listActiveStocks = { error("Unexpected catalog lookup") },
         getInitialQuotes = { listOf(InitialStockQuote(price.toQuote(null), null)) },
     )
@@ -88,12 +83,12 @@ class QuoteFreshnessPolicyTest {
         cache.update(asset, price.copy(quotedAt = now.minusSeconds(1)))
         assertStatus(QuoteStatus.STALE)
 
-        service.bootstrap(cache, mapOf("AAPL" to listOf(asset), "MSFT" to listOf(other)))
+        bootstrap.bootstrap(cache, mapOf("AAPL" to listOf(asset), "MSFT" to listOf(other)))
         assertStatus(QuoteStatus.FRESH)
-        assertEquals(QuoteStatus.STALE, service.currentQuote(cache, other).status)
+        assertEquals(QuoteStatus.STALE, cache.currentQuote(other).status)
         clock.now = now.plusSeconds(1)
         assertTrue(cache.update(other, price.copy(ticker = "MSFT", quotedAt = clock.now)))
-        assertEquals(QuoteStatus.FRESH, service.currentQuote(cache, other).status)
+        assertEquals(QuoteStatus.FRESH, cache.currentQuote(other).status)
     }
 
     @Test
@@ -105,7 +100,7 @@ class QuoteFreshnessPolicyTest {
     }
 
     private fun assertStatus(expected: QuoteStatus) {
-        val result = service.currentQuote(cache, asset)
+        val result = cache.currentQuote(asset)
         assertEquals(expected, result.status)
         assertEquals(expected == QuoteStatus.FRESH, result.isTradingEligible)
         assertEquals(if (expected == QuoteStatus.UNAVAILABLE) null else price.toQuote(null), result.quote)

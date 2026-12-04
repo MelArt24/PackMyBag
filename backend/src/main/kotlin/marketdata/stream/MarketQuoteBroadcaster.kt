@@ -1,37 +1,10 @@
 package com.am24.marketdata.stream
 
-import com.am24.marketdata.ChangeBasis
-import com.am24.marketdata.MarketDataSource
-import com.am24.marketdata.quotes.QuoteStatus
-import com.am24.marketdata.quotes.TradingSessionStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.delay
-import kotlinx.serialization.Serializable
-import java.util.UUID
 import kotlin.time.Duration
-
-internal data class QuoteStreamAsset(val id: UUID, val ticker: String, val hasSupportedSession: Boolean)
-
-@Serializable
-internal data class QuoteStreamState(
-    val assetId: String,
-    val ticker: String,
-    val priceUsd: String?,
-    val quotedAt: String?,
-    val dayChangePct: String?,
-    val changeBasis: ChangeBasis?,
-    val source: MarketDataSource?,
-    val quoteStatus: QuoteStatus,
-    val tradingSessionStatus: TradingSessionStatus,
-    val isTradable: Boolean,
-)
-
-internal enum class QuoteMessageType { SNAPSHOT, UPDATE }
-
-@Serializable
-internal data class QuoteStreamMessage(val type: QuoteMessageType, val quotes: List<QuoteStreamState>)
 
 internal class SlowQuoteSubscriber : CancellationException("Quote subscriber queue is full")
 

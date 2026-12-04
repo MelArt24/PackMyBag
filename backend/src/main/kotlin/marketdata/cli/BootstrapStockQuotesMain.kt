@@ -1,7 +1,7 @@
 package com.am24.marketdata.cli
 
 import com.am24.database.createDataSource
-import com.am24.marketdata.MarketDataService
+import com.am24.marketdata.StockQuoteBootstrap
 import com.am24.marketdata.persistence.MarketDataRepository
 import com.am24.marketdata.quotes.MarketQuoteCache
 import com.am24.marketdata.tiingo.TiingoClient
@@ -16,7 +16,7 @@ fun main() {
         ).use { pool ->
             val cache = MarketQuoteCache()
             val result = runBlocking {
-                MarketDataService(MarketDataRepository(pool), client).bootstrap(cache)
+                StockQuoteBootstrap(MarketDataRepository(pool), client).bootstrap(cache)
             }
             println("Initialized: ${result.initialized.size}, retained: ${result.retained.size}, missing: ${result.missing.size}")
             for (assetId in result.initialized) {

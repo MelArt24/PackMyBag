@@ -2,8 +2,6 @@ package com.am24.marketdata
 
 import com.am24.marketdata.persistence.StockAsset
 import com.am24.marketdata.tiingo.TiingoException
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.runBlocking
 import java.math.BigDecimal
 import java.sql.SQLException
 import java.time.Instant
@@ -11,8 +9,10 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 
-class MarketDataServiceTest {
+class StockQuoteRefreshTest {
     private val asset = StockAsset(UUID.randomUUID(), "AAPL", "NASDAQ", "USD")
     private val quote = MarketQuote(
         "aapl", BigDecimal("347.2300000001"), Instant.parse("2026-12-03T11:53:53.562765269Z"),
@@ -21,7 +21,7 @@ class MarketDataServiceTest {
 
     @Test
     fun storesQuoteUnderTheRequestedAssetId() = runBlocking {
-        val service = MarketDataService(
+        val service = StockQuoteRefresh(
             findActiveStock = { id ->
                 assertEquals(asset.id, id)
                 asset
@@ -35,8 +35,6 @@ class MarketDataServiceTest {
                 assertEquals(quote, received)
                 true
             },
-            listActiveStocks = { error("Unexpected catalog read") },
-            getInitialQuotes = { error("Unexpected batch request") },
         )
         assertEquals(QuoteRefreshResult.STORED, service.refreshQuote(asset.id))
     }
@@ -98,9 +96,7 @@ class MarketDataServiceTest {
         findAsset: (UUID) -> StockAsset? = { asset },
         fetch: suspend (String) -> MarketQuote = { error("Unexpected provider call") },
         save: (UUID, MarketQuote) -> Boolean = { _, _ -> error("Unexpected quote write") },
-    ) = MarketDataService(
+    ) = StockQuoteRefresh(
         findAsset, fetch, save,
-        { error("Unexpected catalog read") },
-        { error("Unexpected batch request") },
     )
 }

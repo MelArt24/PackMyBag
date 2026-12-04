@@ -1,13 +1,13 @@
 package com.am24.marketdata.cli
 
 import com.am24.database.createDataSource
-import com.am24.marketdata.MarketDataService
 import com.am24.marketdata.QuoteRefreshResult
+import com.am24.marketdata.StockQuoteRefresh
 import com.am24.marketdata.persistence.MarketDataRepository
 import com.am24.marketdata.tiingo.TiingoClient
 import com.zaxxer.hikari.pool.HikariPool
-import kotlinx.coroutines.runBlocking
 import java.util.UUID
+import kotlinx.coroutines.runBlocking
 
 fun main(args: Array<String>) {
     require(args.size == 1) { "Pass one stock asset UUID" }
@@ -23,7 +23,7 @@ fun main(args: Array<String>) {
             error("Could not initialize the database pool")
         }
         pool.use {
-            val service = MarketDataService(MarketDataRepository(it), client)
+            val service = StockQuoteRefresh(MarketDataRepository(it), client)
             val result = runBlocking { service.refreshQuote(assetId) }
             when (result) {
                 QuoteRefreshResult.STORED, QuoteRefreshResult.NOT_NEWER -> println(result)
