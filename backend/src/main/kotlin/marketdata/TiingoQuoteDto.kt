@@ -3,8 +3,10 @@ package com.am24.marketdata
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
@@ -26,6 +28,42 @@ private val tiingoJson = Json { ignoreUnknownKeys = true }
 private val easternTime = ZoneId.of("America/New_York")
 private val overnightStart = LocalTime.of(20, 0)
 
+internal data class PreviousClose(
+    val priceUsd: BigDecimal,
+    val date: LocalDate
+)
+
+internal data class InitialStockQuote(
+    val quote: MarketQuote,
+    val previousClose: PreviousClose?
+)
+
+internal fun decodeTiingoQuotes(
+    body: String,
+    requestedTickers: Set<String>
+): List<InitialStockQuote> {
+    val rows = try {
+        tiingoJson.parseToJsonElement(body) as? JsonArray
+    } catch (_: SerializationException) {
+        null
+    } ?: throw TiingoException("Tiingo returned malformed or unexpected quote JSON")
+
+    return rows.mapNotNull { row ->
+        try {
+            val dto = tiingoJson.decodeFromJsonElement<TiingoQuoteDto>(row)
+            val ticker = dto.ticker?.let(::normalizeTiingoTicker)
+            if (ticker !in requestedTickers || ticker == null) return@mapNotNull null
+            dto.copy(ticker = ticker).toInitialStockQuote(ticker)
+        } catch (_: SerializationException) {
+            null
+        } catch (_: TiingoException) {
+            null
+        } catch (_: ArithmeticException) {
+            null
+        }
+    }
+}
+
 internal fun decodeTiingoQuote(
     body: String,
     requestedTicker: String
@@ -42,7 +80,10 @@ internal fun decodeTiingoQuote(
     return quote.toMarketQuote(requestedTicker)
 }
 
-internal fun TiingoQuoteDto.toMarketQuote(requestedTicker: String): MarketQuote {
+internal fun TiingoQuoteDto.toMarketQuote(requestedTicker: String): MarketQuote =
+    toInitialStockQuote(requestedTicker).quote
+
+private fun TiingoQuoteDto.toInitialStockQuote(requestedTicker: String): InitialStockQuote {
     if (ticker == null || !ticker.equals(requestedTicker, ignoreCase = true)) {
         throw TiingoException("Tiingo returned a missing or mismatched ticker")
     }
@@ -65,15 +106,18 @@ internal fun TiingoQuoteDto.toMarketQuote(requestedTicker: String): MarketQuote 
     } else {
         quoteDate
     }
-    val dayChangePct = if (previousClose != null && closeDate != null && closeDate <= latestCloseDate) {
-        price.subtract(previousClose)
-            .movePointRight(2)
-            .divide(previousClose, 6, RoundingMode.HALF_UP)
+    val close = if (previousClose != null && closeDate != null && closeDate <= latestCloseDate) {
+        PreviousClose(previousClose, closeDate)
     } else {
         null
     }
+    val dayChangePct = close?.let {
+        price.subtract(it.priceUsd)
+            .movePointRight(2)
+            .divide(it.priceUsd, 6, RoundingMode.HALF_UP)
+    }
 
-    return MarketQuote(
+    val quote = MarketQuote(
         ticker = ticker,
         priceUsd = price,
         quotedAt = quotedAt,
@@ -81,6 +125,7 @@ internal fun TiingoQuoteDto.toMarketQuote(requestedTicker: String): MarketQuote 
         changeBasis = dayChangePct?.let { ChangeBasis.PREVIOUS_CLOSE },
         source = MarketDataSource.TIINGO
     )
+    return InitialStockQuote(quote, close)
 }
 
 internal fun JsonElement?.positiveDecimalOrNull(): BigDecimal? {

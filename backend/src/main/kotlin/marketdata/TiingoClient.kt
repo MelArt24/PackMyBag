@@ -20,25 +20,45 @@ import java.nio.channels.UnresolvedAddressException
 
 class TiingoException(message: String) : RuntimeException(message)
 
-class TiingoClient : AutoCloseable {
-    private val apiToken = System.getenv("TIINGO_API_TOKEN")?.trim()?.takeIf { it.isNotEmpty() }
-        ?: throw TiingoException("TIINGO_API_TOKEN is missing")
-
-    private val httpClient = HttpClient(CIO) {
-        expectSuccess = false
-        followRedirects = false
-        install(HttpTimeout) {
-            connectTimeoutMillis = 3_000
-            requestTimeoutMillis = 10_000
-            socketTimeoutMillis = 10_000
-        }
-    }
+class TiingoClient internal constructor(
+    private val apiToken: String,
+    private val httpClient: HttpClient,
+) : AutoCloseable {
+    constructor() : this(
+        apiToken = System.getenv("TIINGO_API_TOKEN")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: throw TiingoException("TIINGO_API_TOKEN is missing"),
+        httpClient = HttpClient(CIO) {
+            expectSuccess = false
+            followRedirects = false
+            install(HttpTimeout) {
+                connectTimeoutMillis = 3_000
+                requestTimeoutMillis = 10_000
+                socketTimeoutMillis = 10_000
+            }
+        },
+    )
 
     suspend fun getQuote(ticker: String): MarketQuote {
         require(ticker.isNotBlank() && ticker != "." && ticker != "..") { "Invalid ticker" }
-        val body = try {
+        return decodeTiingoQuote(requestQuotes(ticker), ticker)
+    }
+
+    suspend fun getQuotes(tickers: Collection<String>): List<MarketQuote> =
+        getInitialQuotes(tickers).map { it.quote }
+
+    internal suspend fun getInitialQuotes(tickers: Collection<String>): List<InitialStockQuote> {
+        val requested = tickers.mapTo(linkedSetOf(), ::normalizeTiingoTicker)
+        if (requested.isEmpty()) return emptyList()
+        require(requested.none { it.isEmpty() || it == "." || it == ".." || ',' in it || '/' in it }) {
+            "Invalid ticker"
+        }
+        return decodeTiingoQuotes(requestQuotes(requested.joinToString(",")), requested)
+    }
+
+    private suspend fun requestQuotes(tickerSegment: String): String =
+        try {
             httpClient.get("https://api.tiingo.com/tiingo/equity/intraday") {
-                url { appendPathSegments(ticker, encodeSlash = true) }
+                url { appendPathSegments(tickerSegment, encodeSlash = true) }
                 header(HttpHeaders.Authorization, "Token $apiToken")
                 accept(ContentType.Application.Json)
             }.let { response ->
@@ -63,8 +83,6 @@ class TiingoClient : AutoCloseable {
             currentCoroutineContext().ensureActive()
             throw TiingoException("Tiingo host could not be resolved")
         }
-        return decodeTiingoQuote(body, ticker)
-    }
 
     override fun close() {
         httpClient.close()

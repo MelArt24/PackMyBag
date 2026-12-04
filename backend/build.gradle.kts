@@ -53,6 +53,14 @@ tasks.register<JavaExec>("refreshStockQuote") {
     mainClass.set("com.am24.marketdata.RefreshStockQuoteMainKt")
 }
 
+tasks.register<JavaExec>("bootstrapStockQuotes") {
+    group = "application"
+    description = "Load initial Tiingo stock quotes into a local in-memory cache."
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("com.am24.marketdata.BootstrapStockQuotesMainKt")
+}
+
 tasks.register<JavaExec>("tiingoWebSocket") {
     group = "application"
     description = "Stream AAPL, MSFT, and NVDA reference prices from Tiingo."

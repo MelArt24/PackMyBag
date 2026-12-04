@@ -10,8 +10,8 @@ All financial operations use virtual funds. No real trades are executed.
 
 **Current status:** The Android application and Ktor backend are under
 development. PostgreSQL integration, registration, login, token refresh, and
-logout are implemented. The backend can fetch individual stock quotes from
-Tiingo and store the latest quote per asset. Trading operations and cloud
+logout are implemented. The backend can initialize its in-memory stock
+quote cache using a Tiingo REST batch request. Trading operations and cloud
 deployment remain planned.
 
 ## 2. High-Level Architecture
@@ -105,12 +105,22 @@ Detailed schema definitions belong in `database.md`.
 
 ### 3.4 External Market Data Provider
 
-The internal `TiingoClient.getQuote(ticker)` fetches a single US equity quote
-from Tiingo's 24x5 Consolidated Real-time REST API. It reads
+The `TiingoClient` fetches US equity quotes from Tiingo's 24x5 Consolidated
+Real-time REST API using `getQuote(ticker)` or `getQuotes(tickers)`. It reads
 `TIINGO_API_TOKEN` from the environment and sends it in the Authorization
 header. Callers reuse one Ktor CIO client and close it at the end of its
 lifetime. The client applies a 3-second connect timeout and a 10-second
 request timeout. Provider errors surface as `TiingoException`.
+
+The in-memory `MarketQuoteCache` is the primary source of current market
+prices. `MarketDataService.bootstrap(cache)` loads active USD NASDAQ and
+NYSE stocks from PostgreSQL, releases the database connection, and fetches
+their initial quotes in one REST request. It matches quotes by normalized
+ticker and updates the cache by asset UUID. Invalid or missing rows allow
+partial initialization. The result reports updated, retained, and missing
+asset IDs. Provider and database failures propagate to the caller for retry.
+The cache preserves equal or newer prices and retains valid previous close
+prices and dates independently. Bootstrap is invoked on demand.
 
 The client maps `tngoLast` to a USD `BigDecimal` and converts the quote's
 offset timestamp to an `Instant`. It reports percentage change to six
@@ -144,10 +154,19 @@ environment to observe AAPL, MSFT, and NVDA updates during feed hours.
 The stream runs on demand and has no persistence consumer.
 
 
-Local Gradle tasks can fetch a quote (`tiingoQuote`) or refresh and store an
-asset's quote (`refreshStockQuote`). The server has no market-data route.
-Scheduled refresh, historical data, freshness checks, and market-session
-policies remain future work. Cryptocurrency provider selection is still open.
+Run `./gradlew bootstrapStockQuotes` from `backend/` (or
+`.\gradlew.bat bootstrapStockQuotes` on Windows) with `TIINGO_API_TOKEN`,
+`DB_JDBC_URL`, `DB_USERNAME`, and `DB_PASSWORD` in the environment. The task
+prints initialized quotes, previous closes when available, and missing asset IDs.
+The `tiingoQuote` and `refreshStockQuote` diagnostics remain available.
+The latter uses the existing `asset_quotes` repository for manual storage.
+Periodic persistence of current quotes is deferred until after the MVP.
+
+Tiingo WebSocket updates are intended to supply subsequent reference prices.
+Connecting those updates to the cache and delivering live quotes to Android
+over a backend WebSocket are planned. Scheduled refresh, historical data,
+freshness checks, and market-session policies remain future work.
+Cryptocurrency provider selection is still open.
 
 ## 4. Core Data Flows
 
@@ -275,7 +294,7 @@ Monitoring, backup policies, deployment automation, and infrastructure capacity 
 ## 7. Open Architectural Decisions
 
 - API endpoint structure and versioning.
-- Cryptocurrency market-data provider and caching policies for stock and cryptocurrency data.
+- Cryptocurrency market-data provider and caching policy.
 - Background jobs for portfolio snapshots and market-data updates.
 - Neon database backup, recovery, and connection management policies.
 - Monitoring, logging, and deployment automation.

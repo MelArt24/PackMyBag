@@ -29,5 +29,5 @@ fun main(args: Array<String>) {
     }
 }
 
-private fun requiredEnvironmentVariable(name: String): String =
+internal fun requiredEnvironmentVariable(name: String): String =
     System.getenv(name)?.takeIf { it.isNotBlank() } ?: error("$name is missing")

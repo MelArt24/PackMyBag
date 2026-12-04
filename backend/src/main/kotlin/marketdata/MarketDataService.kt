@@ -18,19 +18,56 @@ internal enum class QuoteRefreshResult {
 
 private val supportedStockMarkets = setOf("NASDAQ", "NYSE")
 
+internal data class MarketDataBootstrapResult(
+    val initialized: Set<UUID>,
+    val retained: Set<UUID>,
+    val missing: Set<UUID>,
+)
+
 internal class MarketDataService(
     private val findActiveStock: (UUID) -> StockAsset?,
     private val getQuote: suspend (String) -> MarketQuote,
     private val upsertQuote: (UUID, MarketQuote) -> Boolean,
+    private val listActiveStocks: () -> List<StockAsset>,
+    private val getInitialQuotes: suspend (Collection<String>) -> List<InitialStockQuote>,
 ) {
     constructor(repository: MarketDataRepository, client: TiingoClient) :
-        this(repository::findActiveStock, client::getQuote, repository::upsertQuote)
+        this(
+            repository::findActiveStock,
+            client::getQuote,
+            repository::upsertQuote,
+            repository::listActiveStocks,
+            client::getInitialQuotes,
+        )
+
+    /** Provider and database failures propagate to the caller, which can retry. */
+    suspend fun bootstrap(cache: MarketQuoteCache): MarketDataBootstrapResult {
+        val assetsByTicker = withContext(Dispatchers.IO) { listActiveStocks() }
+            .filter { it.isSupported() }
+            .groupBy { normalizeTiingoTicker(it.ticker) }
+        if (assetsByTicker.isEmpty()) {
+            return MarketDataBootstrapResult(emptySet(), emptySet(), emptySet())
+        }
+
+        val quotes = getInitialQuotes(assetsByTicker.keys)
+        val initialized = mutableSetOf<UUID>()
+        val matched = mutableSetOf<UUID>()
+        for (initial in quotes) {
+            for (asset in assetsByTicker[initial.quote.ticker].orEmpty()) {
+                currentCoroutineContext().ensureActive()
+                matched.add(asset.id)
+                if (cache.initialize(asset.id, initial)) initialized.add(asset.id)
+            }
+        }
+        val missing = assetsByTicker.values.flatten().map { it.id }.toSet() - matched
+        return MarketDataBootstrapResult(initialized, matched - initialized, missing)
+    }
 
     suspend fun refreshQuote(assetId: UUID): QuoteRefreshResult {
         return try {
             val asset = withContext(Dispatchers.IO) { findActiveStock(assetId) }
                 ?: return QuoteRefreshResult.ASSET_UNAVAILABLE
-            if (asset.marketCode !in supportedStockMarkets || asset.quoteCurrency != "USD") {
+            if (!asset.isSupported()) {
                 return QuoteRefreshResult.ASSET_UNAVAILABLE
             }
 
@@ -55,3 +92,6 @@ internal class MarketDataService(
         }
     }
 }
+
+private fun StockAsset.isSupported(): Boolean =
+    marketCode in supportedStockMarkets && quoteCurrency == "USD"

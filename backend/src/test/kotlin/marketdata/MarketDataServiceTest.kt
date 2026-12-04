@@ -33,6 +33,8 @@ class MarketDataServiceTest {
                 assertEquals(quote, received)
                 true
             },
+            listActiveStocks = { error("Unexpected catalog read") },
+            getInitialQuotes = { error("Unexpected batch request") },
         )
         assertEquals(QuoteRefreshResult.STORED, service.refreshQuote(asset.id))
     }
@@ -94,5 +96,9 @@ class MarketDataServiceTest {
         findAsset: (UUID) -> StockAsset? = { asset },
         fetch: suspend (String) -> MarketQuote = { error("Unexpected provider call") },
         save: (UUID, MarketQuote) -> Boolean = { _, _ -> error("Unexpected quote write") },
-    ) = MarketDataService(findAsset, fetch, save)
+    ) = MarketDataService(
+        findAsset, fetch, save,
+        { error("Unexpected catalog read") },
+        { error("Unexpected batch request") },
+    )
 }

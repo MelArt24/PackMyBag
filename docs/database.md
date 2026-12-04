@@ -88,7 +88,10 @@ All asset prices used for trading and valuation are represented in USD.
 - Stocks: Tiingo.
 - Cryptocurrencies: provider not yet selected.
 
-The backend stores one current quote per asset UUID in `asset_quotes`.
+The in-memory cache is the primary source of current market prices.
+The existing `asset_quotes` table can store one quote per asset UUID.
+Bootstrap populates the cache from Tiingo REST. Periodic quote persistence is
+deferred until after the MVP.
 Asset identity in the catalog is unique by `(type_code, market_code, ticker)`.
 The refresh path selects active stocks by UUID and uses a single
 `INSERT ... ON CONFLICT (asset_id) DO UPDATE` statement guarded by
