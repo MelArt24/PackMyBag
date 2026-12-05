@@ -1,0 +1,149 @@
+package com.am24.trading
+
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.serialization.ContentConvertException
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.auth.authenticate
+import io.ktor.server.auth.jwt.JWTPrincipal
+import io.ktor.server.auth.principal
+import io.ktor.server.plugins.BadRequestException
+import io.ktor.server.plugins.UnsupportedMediaTypeException
+import io.ktor.server.request.contentType
+import io.ktor.server.request.receive
+import io.ktor.server.response.header
+import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.post
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import java.math.BigDecimal
+import java.util.UUID
+
+private val tradeFields = setOf("clientRequestId", "simulationId", "assetId", "side", "quantity")
+private val plainQuantity = Regex("[0-9]+(?:\\.[0-9]+)?")
+
+@Serializable
+private data class TradeResponse(
+    val transactionId: String,
+    val clientRequestId: String,
+    val simulationId: String,
+    val assetId: String,
+    val side: String,
+    val quantity: String,
+    val unitPriceUsd: String,
+    val grossAmountUsd: String,
+    val feeUsd: String,
+    val executedAt: String,
+)
+
+internal fun Route.tradingRoutes(execute: suspend (UUID, TradeCommand) -> TradeExecution) {
+    authenticate {
+        post("/trades") {
+            val userId = UUID.fromString(requireNotNull(call.principal<JWTPrincipal>()).payload.subject)
+            val body = call.receiveTradeBody()
+            val execution = try {
+                val command = body?.toTradeCommand()
+                if (command == null) {
+                    call.respond(HttpStatusCode.BadRequest, mapOf(
+                        "error" to "Invalid trade body, UUID, or side",
+                        "code" to "INVALID_REQUEST",
+                    ))
+                    return@post
+                }
+                execute(userId, command)
+            } catch (failure: TradeValidationException) {
+                if (failure.invalidInternalInput) throw failure
+                val (status, message) = failure.failure.httpError() ?: throw failure
+                call.respond(status, mapOf("error" to message, "code" to failure.failure.name))
+                return@post
+            }
+
+            val status = if (execution.replayed) HttpStatusCode.OK else HttpStatusCode.Created
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            call.respond(status, execution.trade.toResponse())
+        }
+    }
+}
+
+private suspend fun ApplicationCall.receiveTradeBody(): JsonObject? {
+    if (request.contentType().withoutParameters() != ContentType.Application.Json) return null
+    return try {
+        receive<JsonObject>()
+    } catch (_: BadRequestException) {
+        null
+    } catch (_: ContentConvertException) {
+        null
+    } catch (_: UnsupportedMediaTypeException) {
+        null
+    }
+}
+
+private fun JsonObject.toTradeCommand(): TradeCommand? {
+    if (keys != tradeFields) return null
+    val clientRequestId = uuid("clientRequestId") ?: return null
+    val simulationId = uuid("simulationId") ?: return null
+    val assetId = uuid("assetId") ?: return null
+    val side = TradeSide.entries.find { it.name == string("side") } ?: return null
+    val quantity = string("quantity")?.takeIf(plainQuantity::matches)
+        ?: throw TradeValidationException(TradeFailure.INVALID_QUANTITY)
+    val normalized = try {
+        normalizeTradeQuantity(BigDecimal(quantity))
+    } catch (failure: TradeValidationException) {
+        if (failure.failure != TradeFailure.NUMERIC_OVERFLOW) throw failure
+        throw TradeValidationException(TradeFailure.UNSUPPORTED_PRECISION)
+    }
+    return TradeCommand(clientRequestId, simulationId, assetId, side, normalized)
+}
+
+private fun JsonObject.string(field: String): String? =
+    (this[field] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+private fun JsonObject.uuid(field: String): UUID? {
+    val value = string(field) ?: return null
+    if (value.length != 36) return null
+    return try {
+        UUID.fromString(value).takeIf { it.toString().equals(value, ignoreCase = true) }
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+}
+
+private fun ExecutedTrade.toResponse() = TradeResponse(
+    transactionId = transactionId.toString(),
+    clientRequestId = clientRequestId.toString(),
+    simulationId = simulationId.toString(),
+    assetId = assetId.toString(),
+    side = side.name,
+    quantity = quantity.setScale(QUANTITY_SCALE).toPlainString(),
+    unitPriceUsd = unitPriceUsd.setScale(PRICE_SCALE).toPlainString(),
+    grossAmountUsd = grossAmountUsd.setScale(MONEY_SCALE).toPlainString(),
+    feeUsd = feeUsd.setScale(MONEY_SCALE).toPlainString(),
+    executedAt = executedAt.toString(),
+)
+
+private fun TradeFailure.httpError(): Pair<HttpStatusCode, String>? = when (this) {
+    TradeFailure.INVALID_QUANTITY -> HttpStatusCode.BadRequest to "Quantity must be a positive plain decimal string"
+    TradeFailure.UNSUPPORTED_PRECISION -> HttpStatusCode.BadRequest to "Quantity exceeds supported precision"
+    TradeFailure.QUANTITY_STEP_MISMATCH -> HttpStatusCode.BadRequest to "Quantity must match the asset increment"
+    TradeFailure.SIMULATION_NOT_FOUND -> HttpStatusCode.NotFound to "Simulation not found"
+    TradeFailure.ASSET_NOT_FOUND -> HttpStatusCode.NotFound to "Asset not found"
+    TradeFailure.SIMULATION_INACTIVE -> HttpStatusCode.Conflict to "Simulation is inactive"
+    TradeFailure.IDEMPOTENCY_CONFLICT -> HttpStatusCode.Conflict to "Client request ID was already used for a different trade"
+    TradeFailure.UNSUPPORTED_ASSET -> HttpStatusCode.UnprocessableEntity to "Asset is not eligible for trading"
+    TradeFailure.ZERO_GROSS_AMOUNT -> HttpStatusCode.UnprocessableEntity to "Gross amount rounds to zero"
+    TradeFailure.NUMERIC_OVERFLOW -> HttpStatusCode.UnprocessableEntity to "Trade exceeds financial capacity"
+    TradeFailure.INSUFFICIENT_CASH -> HttpStatusCode.UnprocessableEntity to "Insufficient cash"
+    TradeFailure.INSUFFICIENT_HOLDINGS -> HttpStatusCode.UnprocessableEntity to "Insufficient holdings"
+    TradeFailure.PURCHASE_ALLOWANCE_EXCEEDED -> HttpStatusCode.UnprocessableEntity to "Stock purchase allowance exceeded"
+    TradeFailure.MARKET_CLOSED -> HttpStatusCode.UnprocessableEntity to "Regular trading session is closed"
+    TradeFailure.QUOTE_UNAVAILABLE -> HttpStatusCode.ServiceUnavailable to "Eligible market quote is unavailable"
+    TradeFailure.CALENDAR_UNAVAILABLE -> HttpStatusCode.ServiceUnavailable to "Trading calendar is unavailable"
+    TradeFailure.LIQUIDITY_UNAVAILABLE -> HttpStatusCode.ServiceUnavailable to "Required stock liquidity data is unavailable"
+    TradeFailure.INVALID_QUANTITY_STEP,
+    TradeFailure.INVALID_PRICE,
+    TradeFailure.INVALID_FINANCIAL_STATE,
+    TradeFailure.INVALID_LIQUIDITY_DATA -> null
+}

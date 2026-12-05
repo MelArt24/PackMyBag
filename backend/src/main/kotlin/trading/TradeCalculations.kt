@@ -3,17 +3,21 @@ package com.am24.trading
 import java.math.BigDecimal
 import java.math.RoundingMode
 
-private const val QUANTITY_SCALE = 12
-private const val PRICE_SCALE = 10
-private const val MONEY_SCALE = 2
+internal const val QUANTITY_SCALE = 12
+internal const val PRICE_SCALE = 10
+internal const val MONEY_SCALE = 2
 
 private val zeroPrice = BigDecimal.ZERO.setScale(PRICE_SCALE)
 private val zeroMoney = BigDecimal.ZERO.setScale(MONEY_SCALE)
 private val maxQuantity = BigDecimal("9999999999999999.999999999999")
 
-internal fun validateQuantity(quantity: BigDecimal, quantityStep: BigDecimal): BigDecimal {
+internal fun normalizeTradeQuantity(quantity: BigDecimal): BigDecimal {
     if (quantity.signum() <= 0) reject(TradeFailure.INVALID_QUANTITY)
-    val normalized = quantity.fit(28, QUANTITY_SCALE)
+    return quantity.fit(28, QUANTITY_SCALE)
+}
+
+internal fun validateQuantity(quantity: BigDecimal, quantityStep: BigDecimal): BigDecimal {
+    val normalized = normalizeTradeQuantity(quantity)
     val step = validateStep(quantityStep)
     if (normalized.remainder(step).signum() != 0) reject(TradeFailure.QUANTITY_STEP_MISMATCH)
     return normalized
@@ -26,7 +30,7 @@ internal fun calculateTradeAmounts(
 ): TradeAmounts {
     val normalizedQuantity = validateQuantity(quantity, quantityStep)
     if (quotePriceUsd.signum() <= 0) reject(TradeFailure.INVALID_PRICE)
-    val unitPriceUsd = quotePriceUsd.fit(24, PRICE_SCALE, RoundingMode.HALF_UP)
+    val unitPriceUsd = quotePriceUsd.fit(24, PRICE_SCALE, RoundingMode.HALF_UP, invalidInternalInput = true)
     if (unitPriceUsd.signum() == 0) reject(TradeFailure.INVALID_PRICE)
 
     val gross = normalizedQuantity.multiply(unitPriceUsd).fit(20, MONEY_SCALE, RoundingMode.HALF_UP)
@@ -44,9 +48,9 @@ internal fun calculateTrade(
     averageCostUsd: BigDecimal,
 ): TradeCalculation {
     val amounts = calculateTradeAmounts(quantity, quantityStep, quotePriceUsd)
-    val cash = cashBalanceUsd.fit(20, MONEY_SCALE)
-    val held = heldQuantity.fit(28, QUANTITY_SCALE)
-    val average = averageCostUsd.fit(24, PRICE_SCALE)
+    val cash = cashBalanceUsd.fit(20, MONEY_SCALE, invalidInternalInput = true)
+    val held = heldQuantity.fit(28, QUANTITY_SCALE, invalidInternalInput = true)
+    val average = averageCostUsd.fit(24, PRICE_SCALE, invalidInternalInput = true)
     if (cash.signum() < 0 || held.signum() < 0 || average.signum() < 0) {
         reject(TradeFailure.INVALID_FINANCIAL_STATE)
     }
@@ -88,24 +92,26 @@ internal fun remainingPurchaseAllowance(
 
 private fun validateStep(quantityStep: BigDecimal): BigDecimal {
     if (quantityStep.signum() <= 0) reject(TradeFailure.INVALID_QUANTITY_STEP)
-    return quantityStep.fit(28, QUANTITY_SCALE)
+    return quantityStep.fit(28, QUANTITY_SCALE, invalidInternalInput = true)
 }
 
 private fun BigDecimal.fit(
     precision: Int,
     scale: Int,
     rounding: RoundingMode = RoundingMode.UNNECESSARY,
+    invalidInternalInput: Boolean = false,
 ): BigDecimal {
     if (signum() == 0) return BigDecimal.ZERO.setScale(scale)
     val integerDigits = precision().toLong() - scale()
-    if (integerDigits > precision - scale) reject(TradeFailure.NUMERIC_OVERFLOW)
+    if (integerDigits > precision - scale) reject(TradeFailure.NUMERIC_OVERFLOW, invalidInternalInput)
     if (rounding == RoundingMode.UNNECESSARY && stripTrailingZeros().scale() > scale) {
-        reject(TradeFailure.UNSUPPORTED_PRECISION)
+        reject(TradeFailure.UNSUPPORTED_PRECISION, invalidInternalInput)
     }
     if (integerDigits < -scale) return BigDecimal.ZERO.setScale(scale)
     val normalized = setScale(scale, rounding)
-    if (normalized.precision() > precision) reject(TradeFailure.NUMERIC_OVERFLOW)
+    if (normalized.precision() > precision) reject(TradeFailure.NUMERIC_OVERFLOW, invalidInternalInput)
     return normalized
 }
 
-private fun reject(failure: TradeFailure): Nothing = throw TradeValidationException(failure)
+private fun reject(failure: TradeFailure, invalidInternalInput: Boolean = false): Nothing =
+    throw TradeValidationException(failure, invalidInternalInput)

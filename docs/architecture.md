@@ -12,8 +12,8 @@ All financial operations use virtual funds. No real trades are executed.
 development. PostgreSQL integration, registration, login, token refresh, and
 logout are implemented. The backend can initialize its in-memory stock
 quote cache using Tiingo REST and WebSocket updates and evaluate quote
-freshness and US equity sessions. The backend implements internal BUY and
-SELL execution. The public trade route and cloud deployment remain planned.
+freshness and US equity sessions. The authenticated trade route supports
+BUY and SELL execution. Cloud deployment remains planned.
 
 ## 2. High-Level Architecture
 
@@ -286,8 +286,8 @@ stops, discards per-session queues, and cancels its sampling job. Ktor
 closes the WebSocket connections. See [API Reference](api.md#6-market-quote-stream)
 for the wire protocol.
 
-Historical data and trade execution remain future work. Cryptocurrency
-provider selection is still open.
+Historical market data access and cryptocurrency provider selection
+remain planned.
 
 ## 4. Core Data Flows
 
@@ -370,6 +370,11 @@ The `trading` package calculates market-order amounts, cash, holdings,
 weighted average cost, and the remaining stock purchase allowance. It takes
 decimal values as inputs and has no HTTP, database, or provider dependencies.
 See the [financial precision rules](database.md#financial-precision).
+
+The authenticated [trade endpoint](api.md#12-execute-trade) validates the
+HTTP request and passes the JWT subject and trade command to the service.
+It returns the persisted execution. The service uses the existing database
+pool and the same application-scoped caches as market data synchronization.
 
 `TradingService.execute` accepts the authenticated user ID separately
 from the trade command. It locks the requested simulation and verifies

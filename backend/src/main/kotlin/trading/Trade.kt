@@ -71,5 +71,6 @@ internal enum class TradeFailure {
     IDEMPOTENCY_CONFLICT,
 }
 
-internal class TradeValidationException(val failure: TradeFailure) :
+// Precision and capacity failures can also originate in stored values or market data.
+internal class TradeValidationException(val failure: TradeFailure, val invalidInternalInput: Boolean = false) :
     IllegalArgumentException(failure.name)

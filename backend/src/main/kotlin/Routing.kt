@@ -10,6 +10,8 @@ import com.am24.login.loginRoutes
 import com.am24.logout.LogoutRepository
 import com.am24.logout.LogoutService
 import com.am24.logout.logoutRoutes
+import com.am24.marketdata.liquidity.stockLiquidityCache
+import com.am24.marketdata.quotes.marketQuoteCache
 import com.am24.marketdata.runtime.configureMarketData
 import com.am24.marketdata.runtime.configureMarketQuoteStream
 import com.am24.marketdata.stream.marketQuoteStreamRoutes
@@ -22,6 +24,9 @@ import com.am24.registration.registrationRoutes
 import com.am24.simulation.SimulationRepository
 import com.am24.simulation.SimulationService
 import com.am24.simulation.simulationRoutes
+import com.am24.trading.TradingRepository
+import com.am24.trading.TradingService
+import com.am24.trading.tradingRoutes
 import io.ktor.server.application.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.get
@@ -45,12 +50,14 @@ fun Application.configureRouting() {
     val logoutService = LogoutService(LogoutRepository(pool))
     val simulationService = SimulationService(SimulationRepository(pool))
     val assetCatalog = AssetCatalogRepository(pool)
+    val tradingService = TradingService(TradingRepository(pool), marketQuoteCache, stockLiquidityCache)
 
     configureRoutes(loginService::login, refreshService::refresh, registrationService::register, logoutService::logout)
     routing {
         simulationRoutes(simulationService::findActive, simulationService::create)
         marketQuoteStreamRoutes(quoteStream)
         assetCatalogRoutes(assetCatalog::listActive, assetCatalog::findActive)
+        tradingRoutes(tradingService::execute)
     }
 }
 

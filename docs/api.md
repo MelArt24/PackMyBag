@@ -28,7 +28,7 @@ planned endpoints are not available until implemented.
 | GET (WebSocket) | [`/market/quotes/stream`](#6-market-quote-stream) | Bearer access token | Implemented |
 | GET | [`/assets`](#111-list-assets) | Bearer access token | Implemented |
 | GET | [`/assets/{id}`](#112-get-asset) | Bearer access token | Implemented |
-| POST | [`/trades`](#12-execute-trade-planned) | Bearer access token | Planned |
+| POST | [`/trades`](#12-execute-trade) | Bearer access token | Implemented |
 | GET | [`/`](#9-development-endpoints) | None | Development |
 | GET | [`/json/kotlinx-serialization`](#9-development-endpoints) | None | Development |
 
@@ -516,10 +516,10 @@ digits are accepted.
 | 404 | JSON `{"error":"Asset not found"}` for a missing or inactive asset. |
 | 500 | Unexpected server failure, using the standard server error response. |
 
-## 12. Execute Trade (Planned)
+## 12. Execute Trade
 
-`POST /trades` is planned and unavailable in the current backend. Send a
-Bearer access token and a JSON body with the following fields.
+Send a Bearer access token and an `application/json` body containing these
+five required string fields.
 
 ```json
 {
@@ -531,13 +531,20 @@ Bearer access token and a JSON body with the following fields.
 }
 ```
 
-The IDs are UUID strings, side is `BUY` or `SELL`, and quantity is a
-positive plain decimal string that must fit the database and match the
-asset's quantity step. The token supplies the user identity. The backend
-validates simulation ownership and determines the execution price and
-financial state.
+Use hyphenated UUID strings and the case-sensitive side `BUY` or `SELL`.
+Quantity uses ASCII digits and an optional decimal point with digits on both
+sides. It must be positive and fit `NUMERIC(28,12)` exactly, with up to 16
+integer digits and 12 fractional digits after ignoring trailing fractional
+zeros. Signs, whitespace, scientific notation, and JSON numeric values are
+rejected. A new trade must match the asset's quantity step.
 
-Both successful statuses return the same immutable transaction shape.
+The token supplies the user identity. Extra fields, including a user ID or
+an execution price, are rejected. The backend validates ownership and
+determines the execution price and financial state.
+
+`201 Created` returns a new persisted transaction. `200 OK` returns the
+original persisted transaction for an identical replay. Both responses set
+`Cache-Control: no-store` and use the same JSON shape.
 
 ```json
 {
@@ -554,19 +561,63 @@ Both successful statuses return the same immutable transaction shape.
 }
 ```
 
-Decimals are strings and `executedAt` is a UTC ISO 8601 timestamp.
+Financial values are plain decimal strings with 12 fractional digits for
+`quantity`, 10 for `unitPriceUsd`, and 2 for `grossAmountUsd` and
+`feeUsd`. The persisted `executedAt` is a UTC ISO 8601 timestamp.
 Idempotency is scoped to `(simulationId, clientRequestId)`. An identical
 replay has the same asset, side, and numeric quantity. The replay returns
 the original execution even if the simulation has since been archived or
 the market has closed.
 
-| Status | Planned behavior |
-|---|---|
-| 201 | New trade executed. |
-| 200 | Identical successfully executed request replayed. |
-| 400 | Malformed body, invalid UUID or side, or invalid quantity, precision, or quantity step. |
-| 401 | Missing, invalid, or expired access token. |
-| 404 | Simulation missing or owned by another user, or asset missing or inactive. |
-| 409 | Conflicting reuse of `clientRequestId`, or a new request against an archived simulation. |
-| 422 | Ineligible asset, zero rounded gross, financial capacity exceeded, insufficient cash or holdings, stock purchase allowance exceeded, or regular session closed. |
-| 503 | Eligible quote missing or stale, trading calendar unavailable, or required stock ADTV unavailable. |
+Request and trading failures covered by the table return JSON with a
+human-readable `error` and a stable `code`. For example,
+`{"error":"Insufficient cash","code":"INSUFFICIENT_CASH"}`.
+
+| Status | Code | Condition |
+|---|---|---|
+| 400 | `INVALID_REQUEST` | Wrong content type, malformed JSON, missing or extra fields, invalid UUID, or invalid side. |
+| 400 | `INVALID_QUANTITY` | Quantity is not a positive plain decimal string. |
+| 400 | `UNSUPPORTED_PRECISION` | Quantity cannot be represented exactly at the supported precision and scale. |
+| 400 | `QUANTITY_STEP_MISMATCH` | Quantity is not a multiple of the asset's quantity step. |
+| 401 | — | Missing, invalid, or expired access token. Standard Bearer challenge. |
+| 404 | `SIMULATION_NOT_FOUND` | Simulation is missing or owned by another user. |
+| 404 | `ASSET_NOT_FOUND` | Asset is missing or inactive. |
+| 409 | `IDEMPOTENCY_CONFLICT` | The same request ID was used for a different trade in this simulation. |
+| 409 | `SIMULATION_INACTIVE` | A new request targets an archived simulation. |
+| 422 | `UNSUPPORTED_ASSET` | The asset is ineligible for trading. |
+| 422 | `ZERO_GROSS_AMOUNT` | Gross amount rounds to zero. |
+| 422 | `NUMERIC_OVERFLOW` | The trade exceeds financial capacity. |
+| 422 | `INSUFFICIENT_CASH` | The simulation has insufficient cash for the purchase. |
+| 422 | `INSUFFICIENT_HOLDINGS` | The simulation holds less than the requested sell quantity. |
+| 422 | `PURCHASE_ALLOWANCE_EXCEEDED` | The purchase exceeds the remaining stock purchase allowance. |
+| 422 | `MARKET_CLOSED` | The regular trading session is closed. |
+| 503 | `QUOTE_UNAVAILABLE` | An eligible quote is missing or stale. |
+| 503 | `CALENDAR_UNAVAILABLE` | The trading calendar is unavailable. |
+| 503 | `LIQUIDITY_UNAVAILABLE` | Required stock ADTV is unavailable. |
+| 500 | — | Unexpected failure or invalid internal financial data. Standard server error response. |
+
+### Manual verification in Postman
+
+1. Start the backend with PostgreSQL initialized from
+   `database/packmybag_schema.sql`, stock reference data from
+   `database/seeds/stocks.sql`, a JWT signing key, and a Tiingo API token.
+   Run the successful-trade checks during an open regular US session after
+   eligible quotes and stock liquidity data have loaded.
+2. Set `baseUrl` to the backend URL (for example, `http://localhost:8080`).
+   Sign in with `POST {{baseUrl}}/auth/login` and save the returned access token
+   as `accessToken`. Use it in the Bearer Token authorization setting.
+3. Use `GET {{baseUrl}}/simulations/active` to find your simulation, or create
+   one with `POST {{baseUrl}}/simulations`. Use `GET {{baseUrl}}/assets`
+   to find a supported active stock and its quantity increment.
+4. Send `POST {{baseUrl}}/trades` with a raw JSON body as shown above. Set
+   your simulation and asset UUIDs, generate a new UUID for
+   `clientRequestId`, and choose a quantity that matches the increment
+   and fits the available cash and purchase allowance. Expect `201`,
+   `Cache-Control: no-store`, and the execution details.
+5. Resend the same request and expect `200` with the same transaction ID,
+   values, and timestamp. Change only the side and resend with the same
+   request ID to verify `409 IDEMPOTENCY_CONFLICT`.
+6. Use a new request ID and `SELL` with a quantity covered by your holdings.
+   Expect `201`. Try a quantity of `"1e-3"` for `400 INVALID_QUANTITY`,
+   an access token for another user for `404 SIMULATION_NOT_FOUND`, and
+   remove authorization to verify `401`.
