@@ -29,6 +29,8 @@ internal data class ExecutedTrade(
     val executedAt: Instant,
 )
 
+internal data class TradeExecution(val trade: ExecutedTrade, val replayed: Boolean)
+
 // parameters of a specific trade
 internal data class TradeAmounts(
     val quantity: BigDecimal,
@@ -57,6 +59,17 @@ internal enum class TradeFailure {
     INSUFFICIENT_CASH,
     INSUFFICIENT_HOLDINGS,
     INVALID_LIQUIDITY_DATA,
+    SIMULATION_NOT_FOUND,
+    SIMULATION_INACTIVE,
+    ASSET_NOT_FOUND,
+    UNSUPPORTED_ASSET,
+    UNSUPPORTED_SIDE,
+    MARKET_CLOSED,
+    CALENDAR_UNAVAILABLE,
+    QUOTE_UNAVAILABLE,
+    LIQUIDITY_UNAVAILABLE,
+    PURCHASE_ALLOWANCE_EXCEEDED,
+    IDEMPOTENCY_CONFLICT,
 }
 
 internal class TradeValidationException(val failure: TradeFailure) :

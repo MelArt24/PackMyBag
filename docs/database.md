@@ -280,7 +280,7 @@ All operations affecting financial state must be processed by the trusted backen
 For buy and sell operations, the backend must:
 
 1. Lock the relevant simulation record to prevent conflicting financial operations.
-2. Verify that the simulation is active.
+2. Verify ownership, resolve idempotency, and require an active simulation for a new trade.
 3. Validate asset availability, quantity, and execution price.
 4. Verify sufficient cash or holdings.
 5. Insert the transaction and update the affected financial state atomically.
@@ -289,6 +289,64 @@ For buy and sell operations, the backend must:
 The backend must also enforce asset quantity increments and applicable trading limits.
 
 Database constraints provide additional protection but do not replace application-level validation.
+
+### Trade locking and idempotency
+
+BUY execution uses a single JDBC connection at PostgreSQL `READ COMMITTED`.
+It locks the requested simulation with `SELECT ... FOR UPDATE` and checks
+ownership before reading a transaction by `(simulation_id, client_request_id)`.
+The original execution is replayed when asset, side, and numeric quantity
+match. Replays perform no financial writes.
+
+For a new BUY, the asset row is locked with `FOR SHARE` so its eligibility
+and quantity step stay stable through commit. The service sums BUY
+quantities across all simulations belonging to the user, including archived
+runs, over the exchange session's half-open UTC interval. It then writes the
+cash balance, holding, and transaction before committing. The holding write
+preserves both closing valuation columns.
+
+The one-active-run unique index and the simulation row lock serialize
+successful BUYs for a user. A subsequent BUY reads the aggregate in a
+separate statement after acquiring the lock. Under `READ COMMITTED` it
+sees trades committed by the previous lock holder. Future reset code must
+lock and recheck the active simulation before measuring or writing any
+closing state, archive it, and create its replacement in the same
+transaction while retaining the lock until commit. A BUY queued on the
+old run can then replay or observe archival, and a BUY on the new run
+can see the old run's committed purchases. Future financial writers must
+take the simulation lock before touching holdings or transactions.
+
+#### Manual verification against PostgreSQL
+
+Use a disposable local database initialized with `packmybag_schema.sql`.
+From a local Kotlin test in the backend module, construct `TradingService`
+with a PostgreSQL data source that allows at least three connections. Use a
+clock fixed at `2026-11-27T15:00:00Z`, a connected quote cache with a current
+USD quote at 10 per share, and a liquidity entry for `2026-11-27` with ADTV
+of 1,000. Seed an active NASDAQ stock with quantity step 0.001, one user,
+and their active simulation with 500 USD. Call the service directly.
+
+1. **Concurrent allowance.** Launch two BUYs for 6 shares with different
+   request IDs and the same simulation. Use a separate JDBC connection to
+   hold the simulation row lock while starting both calls, then release it.
+   Expect one new trade and one `PURCHASE_ALLOWANCE_EXCEEDED`. Query the
+   tables and verify one execution, 440 USD cash, and 6 shares. Archive the
+   old run and create another in one transaction under the old run's lock.
+   On the new run, verify that a BUY of 4.001 fails and a BUY of 4 succeeds.
+2. **Rollback.** On a fresh fixture, add a temporary test constraint using
+   `ALTER TABLE transactions ADD CONSTRAINT test_reject_buy CHECK (side <> 'BUY')`.
+   Execute an otherwise valid BUY and expect a JDBC exception. From a
+   separate connection verify the cash is still 500 USD and both the
+   holding and transaction are absent. Drop the test constraint and retry
+   the same command. Expect exactly one new execution.
+3. **Idempotency.** On a fresh fixture launch two identical BUYs concurrently.
+   Expect a new execution and a replay with identical transaction IDs
+   and persisted amounts. Archive the run and retry using an after-close
+   clock, empty caches, and a numerically equal quantity with a different
+   scale. Verify the original transaction is returned and cash, holdings,
+   and transaction count stay unchanged. Retry with a changed quantity
+   and expect `IDEMPOTENCY_CONFLICT`. Retry as another user and expect
+   `SIMULATION_NOT_FOUND`.
 
 ## 5. Simulation Reset and Archival
 

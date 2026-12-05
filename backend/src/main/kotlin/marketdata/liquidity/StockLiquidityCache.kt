@@ -22,12 +22,12 @@ internal data class StockLiquidityLimit(
 
 internal class StockLiquidityCache(private val clock: Clock = Clock.systemUTC()) {
     private val limits = ConcurrentHashMap<UUID, StockLiquidityLimit>()
+    private val sessionPolicy = TradingSessionPolicy(clock)
 
     /** A null limit blocks a BUY. A SELL does not depend on this lookup. */
-    fun purchaseLimit(assetId: UUID): StockLiquidityLimit? {
-        val now = clock.instant()
+    fun purchaseLimit(assetId: UUID, now: Instant = clock.instant()): StockLiquidityLimit? {
         val date = now.atZone(TradingSessionPolicy.exchangeZone).toLocalDate()
-        if (TradingSessionPolicy(Clock.fixed(now, clock.zone)).currentStatus() != TradingSessionStatus.OPEN) return null
+        if (sessionPolicy.currentStatus(now) != TradingSessionStatus.OPEN) return null
         return limits[assetId]?.takeIf { it.sessionDate == date }
     }
 

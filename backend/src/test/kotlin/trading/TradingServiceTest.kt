@@ -1,0 +1,288 @@
+package com.am24.trading
+
+import com.am24.marketdata.MarketDataSource
+import com.am24.marketdata.MarketPriceUpdate
+import com.am24.marketdata.liquidity.StockLiquidityCache
+import com.am24.marketdata.liquidity.StockLiquidityLimit
+import com.am24.marketdata.quotes.MarketQuoteCache
+import com.am24.marketdata.quotes.QuoteFreshnessPolicy
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
+import java.lang.reflect.Proxy
+import java.math.BigDecimal
+import java.sql.Connection
+import java.sql.PreparedStatement
+import java.sql.ResultSet
+import java.sql.SQLException
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset.UTC
+import java.util.UUID
+import javax.sql.DataSource
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+class TradingServiceTest {
+    @Test
+    fun `first fractional buy writes normalized amounts and returns stored execution`() {
+        val fixture = Fixture(price = "200.00000000004")
+        val result = fixture.execute()
+        assertFalse(result.replayed)
+        assertEquals(fixture.transactionId, result.trade.transactionId)
+        assertEquals("0.125000000000", result.trade.quantity.toPlainString())
+        assertEquals("200.0000000000", result.trade.unitPriceUsd.toPlainString())
+        assertEquals("25.00", result.trade.grossAmountUsd.toPlainString())
+        assertEquals("0.00", result.trade.feeUsd.toPlainString())
+        assertEquals(fixture.now, result.trade.executedAt)
+        assertEquals(BigDecimal("475.00"), fixture.jdbc.parameters("UPDATE simulation_runs")[1])
+        val holding = fixture.jdbc.parameters("INSERT INTO holdings")
+        assertEquals(result.trade.quantity, holding[3])
+        assertEquals(BigDecimal("200.0000000000"), holding[4])
+        assertTrue(fixture.jdbc.sql.none { "close_price_usd" in it || "close_value_usd" in it })
+        assertEquals(listOf("getConnection", "readCommitted", "begin", "commit", "close"), fixture.jdbc.events)
+    }
+
+    @Test
+    fun `additional purchase uses weighted average acquisition cost`() {
+        val fixture = Fixture(
+            holding = mapOf("quantity" to BigDecimal("3"), "average_cost_usd" to BigDecimal("100")),
+        )
+        fixture.execute(fixture.command.copy(quantity = BigDecimal.ONE))
+        val holding = fixture.jdbc.parameters("INSERT INTO holdings")
+        assertEquals(BigDecimal("4.000000000000"), holding[3])
+        assertEquals(BigDecimal("125.0000000000"), holding[4])
+    }
+
+    @Test
+    fun `checks session allowance across all user runs and includes the exact boundary`() {
+        val fixture = Fixture(purchased = "9.875")
+        fixture.execute()
+        val query = fixture.jdbc.sql.single { "SUM(t.quantity)" in it }
+        assertTrue("JOIN simulation_runs s ON s.id = t.simulation_id" in query)
+        assertTrue("s.user_id = ? AND t.asset_id = ? AND t.side = 'BUY'" in query)
+        assertTrue("t.executed_at >= ? AND t.executed_at < ?" in query)
+        assertFalse("ended_at" in query)
+        assertEquals(mapOf<Int, Any?>(
+            1 to fixture.userId, 2 to fixture.command.assetId,
+            3 to Instant.parse("2026-11-27T14:30:00Z").atOffset(UTC),
+            4 to Instant.parse("2026-11-27T18:00:00Z").atOffset(UTC),
+        ), fixture.jdbc.parameters("SELECT COALESCE"))
+        Fixture(purchased = "9.876").reject(TradeFailure.PURCHASE_ALLOWANCE_EXCEEDED)
+    }
+
+    @Test
+    fun `rejects invalid orders before any financial write`() {
+        Fixture(cash = "24.99").reject(TradeFailure.INSUFFICIENT_CASH)
+        Fixture(step = "0.01").reject(TradeFailure.QUANTITY_STEP_MISMATCH)
+        Fixture(price = "0.01").reject(TradeFailure.ZERO_GROSS_AMOUNT)
+        Fixture(assetType = null).reject(TradeFailure.ASSET_NOT_FOUND)
+        Fixture(assetType = "ETF").reject(TradeFailure.UNSUPPORTED_ASSET)
+    }
+
+    @Test
+    fun `rejects closed or unknown session and unavailable market data`() {
+        Fixture(now = Instant.parse("2026-11-27T18:00:00Z")).reject(TradeFailure.MARKET_CLOSED)
+        Fixture(now = Instant.parse("2028-01-03T15:00:00Z")).reject(TradeFailure.CALENDAR_UNAVAILABLE)
+        Fixture(quoteAgeSeconds = 121).reject(TradeFailure.QUOTE_UNAVAILABLE)
+        Fixture(quoteAgeSeconds = null).reject(TradeFailure.QUOTE_UNAVAILABLE)
+        Fixture(liquidityDate = null).reject(TradeFailure.LIQUIDITY_UNAVAILABLE)
+        Fixture(liquidityDate = LocalDate.parse("2026-11-25")).reject(TradeFailure.LIQUIDITY_UNAVAILABLE)
+    }
+
+    @Test
+    fun `replays original execution with numeric quantity equality and no market checks`() {
+        for (fixture in listOf(
+            Fixture(previousExecution = true),
+            Fixture(previousExecution = true, archived = true, cash = "0", assetType = null, quoteAgeSeconds = null),
+            Fixture(previousExecution = true, now = Instant.parse("2026-11-27T18:00:00Z"), liquidityDate = null),
+        )) {
+            val result = fixture.execute(fixture.command.copy(quantity = BigDecimal("0.12500")))
+            assertTrue(result.replayed)
+            assertEquals(fixture.transactionId, result.trade.transactionId)
+            assertEquals(Instant.parse("2026-11-27T15:00:00Z"), result.trade.executedAt)
+            assertEquals(2, fixture.jdbc.sql.size)
+            assertTrue(fixture.jdbc.sql.first().endsWith("FOR UPDATE"))
+            assertTrue("commit" in fixture.jdbc.events)
+        }
+    }
+
+    @Test
+    fun `checks owner before looking up execution and rejects conflicting requests`() {
+        val foreign = Fixture(previousExecution = true)
+        foreign.reject(TradeFailure.SIMULATION_NOT_FOUND, userId = UUID.randomUUID())
+        assertEquals(1, foreign.jdbc.sql.size)
+        Fixture(simulationExists = false).reject(TradeFailure.SIMULATION_NOT_FOUND)
+        Fixture(archived = true).reject(TradeFailure.SIMULATION_INACTIVE)
+        Fixture(previousExecution = true).run {
+            reject(TradeFailure.IDEMPOTENCY_CONFLICT, command.copy(quantity = BigDecimal.ONE))
+        }
+        Fixture(previousExecution = true).run {
+            reject(TradeFailure.IDEMPOTENCY_CONFLICT, command.copy(side = TradeSide.SELL))
+        }
+        Fixture(previousExecution = true).run {
+            reject(TradeFailure.IDEMPOTENCY_CONFLICT, command.copy(assetId = UUID.randomUUID()))
+        }
+    }
+
+    @Test
+    fun `rolls back cash and holding writes when execution insert fails`() {
+        val failure = SQLException("injected transaction write failure")
+        val fixture = Fixture(writeFailure = failure)
+        assertSame(failure, assertFailsWith<SQLException> { fixture.execute() })
+        val writes = fixture.jdbc.sql.takeLast(3)
+        assertTrue(writes[0].startsWith("UPDATE simulation_runs"))
+        assertTrue(writes[1].startsWith("INSERT INTO holdings"))
+        assertTrue(writes[2].startsWith("INSERT INTO transactions"))
+        assertEquals(listOf("rollback", "close"), fixture.jdbc.events.takeLast(2))
+        assertFalse("commit" in fixture.jdbc.events)
+    }
+
+    @Test
+    fun `rolls back and propagates cancellation from the transaction`() {
+        val fixture = Fixture(writeFailure = CancellationException("cancelled"))
+        assertFailsWith<CancellationException> { fixture.execute() }
+        assertEquals(listOf("rollback", "close"), fixture.jdbc.events.takeLast(2))
+    }
+
+    private class Fixture(
+        val now: Instant = Instant.parse("2026-11-27T15:00:00Z"),
+        cash: String = "500.00",
+        step: String = "0.001",
+        val price: String = "200",
+        quoteAgeSeconds: Long? = 1,
+        liquidityDate: LocalDate? = LocalDate.parse("2026-11-27"),
+        purchased: String = "0",
+        holding: Map<String, Any?>? = null,
+        previousExecution: Boolean = false,
+        archived: Boolean = false,
+        simulationExists: Boolean = true,
+        assetType: String? = "STOCK",
+        writeFailure: Throwable? = null,
+    ) {
+        val userId = UUID.randomUUID()
+        val transactionId = UUID.randomUUID()
+        val command = TradeCommand(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+            TradeSide.BUY, BigDecimal("0.125"))
+        private val clock = Clock.fixed(now, UTC)
+        private val quotes = MarketQuoteCache(QuoteFreshnessPolicy(clock = clock)).apply {
+            setConnected(true)
+            quoteAgeSeconds?.let { update(command.assetId,
+                MarketPriceUpdate("AAPL", BigDecimal(price), now.minusSeconds(it), MarketDataSource.TIINGO)) }
+        }
+        private val liquidity = StockLiquidityCache(clock).apply {
+            liquidityDate?.let { store(command.assetId, StockLiquidityLimit(
+                BigDecimal("1000"), BigDecimal("10"), it, it.minusDays(30), it.minusDays(1), now,
+            )) }
+        }
+
+        val jdbc = TradingJdbc { sql, parameters ->
+            when {
+                sql.startsWith("SELECT user_id") -> if (simulationExists) mapOf(
+                    "user_id" to userId, "ended_at" to now.atOffset(UTC).takeIf { archived },
+                    "cash_balance_usd" to BigDecimal(cash),
+                ) else null
+                "FROM transactions WHERE" in sql -> if (previousExecution) executionRow(mapOf(
+                    1 to command.simulationId, 2 to command.assetId, 3 to command.clientRequestId, 4 to "BUY",
+                    5 to BigDecimal("0.125000000000"), 6 to BigDecimal("200.0000000000"),
+                    7 to BigDecimal("25.00"), 8 to BigDecimal("0.00"),
+                    9 to Instant.parse("2026-11-27T15:00:00Z").atOffset(UTC),
+                )) else null
+                "FROM assets" in sql -> assetType?.let { mapOf(
+                    "id" to command.assetId, "type_code" to it, "ticker" to "AAPL", "name" to "Apple",
+                    "market_code" to "NASDAQ", "quote_currency" to "USD", "unit" to "share",
+                    "quantity_step" to BigDecimal(step),
+                ) }
+                "FROM holdings" in sql -> holding
+                sql.startsWith("SELECT COALESCE") -> mapOf("purchased" to BigDecimal(purchased))
+                sql.startsWith("INSERT INTO transactions") -> {
+                    writeFailure?.let { throw it }
+                    executionRow(parameters)
+                }
+                else -> error("Unexpected query: $sql")
+            }
+        }
+        private val service = TradingService(TradingRepository(jdbc.dataSource), quotes, liquidity, clock)
+
+        fun execute(command: TradeCommand = this.command, userId: UUID = this.userId): TradeExecution =
+            runBlocking { service.execute(userId, command) }
+
+        fun reject(failure: TradeFailure, command: TradeCommand = this.command, userId: UUID = this.userId) {
+            assertEquals(failure, assertFailsWith<TradeValidationException> { execute(command, userId) }.failure)
+            assertTrue(jdbc.sql.none { it.startsWith("UPDATE") || it.startsWith("INSERT") })
+            assertEquals(listOf("rollback", "close"), jdbc.events.takeLast(2))
+        }
+
+        private fun executionRow(parameters: Map<Int, Any?>): Map<String, Any?> {
+            val columns = listOf("simulation_id", "asset_id", "client_request_id", "side", "quantity",
+                "unit_price_usd", "gross_amount_usd", "fee_usd", "executed_at")
+            return columns.mapIndexed { index, column -> column to parameters.getValue(index + 1) }.toMap() +
+                ("id" to transactionId)
+        }
+    }
+
+    private class TradingJdbc(private val query: (String, Map<Int, Any?>) -> Map<String, Any?>?) {
+        val events = mutableListOf<String>()
+        private val statements = linkedMapOf<String, MutableMap<Int, Any?>>()
+        val sql get() = statements.keys.toList()
+
+        fun parameters(prefix: String) = statements.entries.single { it.key.startsWith(prefix) }.value
+
+        val dataSource = stub<DataSource> { method, _ ->
+            check(method == "getConnection")
+            events += method
+            stub<Connection> { operation, args ->
+                when (operation) {
+                    "setTransactionIsolation" -> {
+                        assertEquals(Connection.TRANSACTION_READ_COMMITTED, args[0])
+                        events += "readCommitted"
+                        null
+                    }
+                    "setAutoCommit" -> {
+                        assertEquals(false, args[0])
+                        events += "begin"
+                        null
+                    }
+                    "prepareStatement" -> statement((args[0] as String).trim().replace(Regex("\\s+"), " "))
+                    "commit", "rollback", "close" -> { events += operation; null }
+                    else -> error("Unexpected connection operation: $operation")
+                }
+            }
+        }
+
+        private fun statement(sql: String): PreparedStatement {
+            val parameters = mutableMapOf<Int, Any?>()
+            check(statements.put(sql, parameters) == null)
+            return stub { method, args ->
+                when (method) {
+                    "setObject", "setBigDecimal", "setString" -> { parameters[args[0] as Int] = args[1]; null }
+                    "executeQuery" -> resultSet(query(sql, parameters))
+                    "executeUpdate" -> 1
+                    "close" -> null
+                    else -> error("Unexpected statement operation: $method")
+                }
+            }
+        }
+
+        private fun resultSet(row: Map<String, Any?>?): ResultSet {
+            var read = false
+            return stub { method, args ->
+                when (method) {
+                    "next" -> (row != null && !read).also { read = true }
+                    "getObject", "getString", "getBigDecimal" -> requireNotNull(row).getValue(args[0] as String)
+                    "close" -> null
+                    else -> error("Unexpected result operation: $method")
+                }
+            }
+        }
+    }
+}
+
+private inline fun <reified T> stub(crossinline invoke: (String, Array<out Any?>) -> Any?): T =
+    T::class.java.cast(Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, method, args ->
+        invoke(method.name, args ?: emptyArray())
+    })

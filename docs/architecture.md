@@ -12,9 +12,9 @@ All financial operations use virtual funds. No real trades are executed.
 development. PostgreSQL integration, registration, login, token refresh, and
 logout are implemented. The backend can initialize its in-memory stock
 quote cache using Tiingo REST and WebSocket updates and evaluate quote
-freshness and US equity sessions. Trading domain models and pure financial
-calculations are implemented. Trade execution and cloud deployment remain
-planned.
+freshness and US equity sessions. The backend implements internal BUY
+execution. The public trade route, SELL execution, and cloud deployment
+remain planned.
 
 ## 2. High-Level Architecture
 
@@ -372,16 +372,19 @@ weighted average cost, and the remaining stock purchase allowance. It takes
 decimal values as inputs and has no HTTP, database, or provider dependencies.
 See the [financial precision rules](database.md#financial-precision).
 
-The planned execution flow authenticates the user and verifies simulation
-ownership before resolving idempotency within that simulation. Identical
-replays return the original immutable transaction, including after the
-simulation has been archived. Conflicting reuse of the request ID fails.
+`TradingService.execute` accepts the authenticated user ID separately
+from the trade command. It locks the requested simulation and verifies
+ownership before looking up the request ID. An identical replay returns
+the original immutable transaction and a replay flag, including after
+archival or market close. Conflicting reuse of the request ID fails.
 
-For a new BUY or SELL, the backend will require an active simulation and
-an eligible asset. It will use the latest eligible server-side quote and
-the existing freshness and regular-session policies to reject stale or
-unavailable quotes and closed or unknown sessions. Execution uses virtual
-USD and zero fees. Slippage tolerance is outside the MVP.
+A new BUY requires an active simulation and a supported active stock.
+After taking the database locks, the service captures one execution
+instant for the exchange calendar, quote freshness, liquidity lookup,
+and persisted timestamp. Quotes and liquidity are read from the
+application caches, so execution makes no provider HTTP requests.
+Execution uses virtual USD and zero fees. Slippage tolerance is outside
+the MVP.
 
 The backend's application-scoped stock liquidity cache supplies ADTV and
 the initial purchase limit by asset UUID during the applicable regular
@@ -413,14 +416,12 @@ before publishing the corresponding split factor, validation may make
 the limit unavailable for that session. Restoring target-session
 verification requires a corporate-actions feed available before the open.
 
-Trade execution will sum successful purchases per user, asset, and
-session across simulations using PostgreSQL transaction history. Sales do
-not restore allowance. The allowance check and cash and holdings checks
-must be coordinated with trade and reset writes to prevent concurrent
-operations from overspending the allowance, cash, or holdings. The backend
-will record the trade and apply all balance and position changes atomically.
-Invalid orders fail in full. Cryptocurrency integration, dividends, short
-selling, margin trading, and limit orders are postponed.
+BUY execution sums successful purchases per user, asset, and session
+across both active and archived simulations using PostgreSQL transaction
+history. Sales do not restore allowance. The service checks the remaining
+allowance and cash, then writes the balance, holding, and immutable
+transaction atomically. See the [database locking protocol and manual
+verification](database.md#trade-locking-and-idempotency).
 
 ### 4.3 Portfolio Retrieval
 

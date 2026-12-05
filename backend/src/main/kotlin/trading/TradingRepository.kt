@@ -1,0 +1,156 @@
+package com.am24.trading
+
+import com.am24.assets.findActiveAsset
+import com.am24.simulation.lockSimulation
+import kotlinx.coroutines.ensureActive
+import java.math.BigDecimal
+import java.sql.Connection
+import java.sql.ResultSet
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneOffset.UTC
+import java.util.UUID
+import javax.sql.DataSource
+import kotlin.coroutines.coroutineContext
+
+internal class TradingRepository(private val dataSource: DataSource) {
+    suspend fun <T> inTransaction(block: TradingTransaction.() -> T): T {
+        val context = coroutineContext
+        context.ensureActive()
+        return dataSource.connection.use { connection ->
+            connection.transactionIsolation = Connection.TRANSACTION_READ_COMMITTED
+            connection.autoCommit = false
+            try {
+                val result = TradingTransaction(connection).block()
+                context.ensureActive()
+                connection.commit()
+                result
+            } catch (failure: Throwable) {
+                try {
+                    connection.rollback()
+                } catch (rollbackFailure: Throwable) {
+                    if (rollbackFailure !== failure) failure.addSuppressed(rollbackFailure)
+                }
+                throw failure
+            }
+        }
+    }
+}
+
+internal data class TradeHolding(val quantity: BigDecimal, val averageCostUsd: BigDecimal)
+
+internal class TradingTransaction(private val connection: Connection) {
+    fun lockSimulation(id: UUID) = connection.lockSimulation(id)
+
+    fun findTradeAsset(id: UUID) = connection.findActiveAsset(id, lockForTrade = true)
+
+    fun findExecution(simulationId: UUID, requestId: UUID): ExecutedTrade? {
+        val sql = """
+            SELECT $executionColumns FROM transactions
+            WHERE simulation_id = ? AND client_request_id = ?
+        """.trimIndent()
+        return connection.prepareStatement(sql).use { statement ->
+            statement.setObject(1, simulationId)
+            statement.setObject(2, requestId)
+            statement.executeQuery().use { rows -> if (rows.next()) rows.readExecution() else null }
+        }
+    }
+
+    fun findHolding(simulationId: UUID, assetId: UUID): TradeHolding? {
+        val sql = "SELECT quantity, average_cost_usd FROM holdings WHERE simulation_id = ? AND asset_id = ?"
+        return connection.prepareStatement(sql).use { statement ->
+            statement.setObject(1, simulationId)
+            statement.setObject(2, assetId)
+            statement.executeQuery().use { rows ->
+                if (!rows.next()) return null
+                TradeHolding(rows.getBigDecimal("quantity"), rows.getBigDecimal("average_cost_usd"))
+            }
+        }
+    }
+
+    fun sessionPurchases(userId: UUID, assetId: UUID, open: Instant, close: Instant): BigDecimal {
+        val sql = """
+            SELECT COALESCE(SUM(t.quantity), 0) AS purchased
+            FROM transactions t JOIN simulation_runs s ON s.id = t.simulation_id
+            WHERE s.user_id = ? AND t.asset_id = ? AND t.side = 'BUY'
+              AND t.executed_at >= ? AND t.executed_at < ?
+        """.trimIndent()
+        return connection.prepareStatement(sql).use { statement ->
+            statement.setObject(1, userId)
+            statement.setObject(2, assetId)
+            statement.setObject(3, open.atOffset(UTC))
+            statement.setObject(4, close.atOffset(UTC))
+            statement.executeQuery().use { rows ->
+                check(rows.next()) { "Expected a session purchase total" }
+                rows.getBigDecimal("purchased")
+            }
+        }
+    }
+
+    fun updateCash(simulationId: UUID, cashBalanceUsd: BigDecimal) {
+        connection.prepareStatement("UPDATE simulation_runs SET cash_balance_usd = ? WHERE id = ?").use { statement ->
+            statement.setBigDecimal(1, cashBalanceUsd)
+            statement.setObject(2, simulationId)
+            check(statement.executeUpdate() == 1) { "Expected one simulation balance update" }
+        }
+    }
+
+    fun saveHolding(command: TradeCommand, calculation: TradeCalculation, executedAt: Instant) {
+        val sql = """
+            INSERT INTO holdings (simulation_id, asset_id, quantity, average_cost_usd, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (simulation_id, asset_id) DO UPDATE SET
+                quantity = EXCLUDED.quantity,
+                average_cost_usd = EXCLUDED.average_cost_usd,
+                updated_at = EXCLUDED.updated_at
+        """.trimIndent()
+        connection.prepareStatement(sql).use { statement ->
+            statement.setObject(1, command.simulationId)
+            statement.setObject(2, command.assetId)
+            statement.setBigDecimal(3, calculation.remainingQuantity)
+            statement.setBigDecimal(4, calculation.averageCostUsd)
+            statement.setObject(5, executedAt.atOffset(UTC))
+            check(statement.executeUpdate() == 1) { "Expected one holding write" }
+        }
+    }
+
+    fun insertExecution(command: TradeCommand, amounts: TradeAmounts, executedAt: Instant): ExecutedTrade {
+        val sql = """
+            INSERT INTO transactions (simulation_id, asset_id, client_request_id, side,
+                quantity, unit_price_usd, gross_amount_usd, fee_usd, executed_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            RETURNING $executionColumns
+        """.trimIndent()
+        return connection.prepareStatement(sql).use { statement ->
+            statement.setObject(1, command.simulationId)
+            statement.setObject(2, command.assetId)
+            statement.setObject(3, command.clientRequestId)
+            statement.setString(4, command.side.name)
+            statement.setBigDecimal(5, amounts.quantity)
+            statement.setBigDecimal(6, amounts.unitPriceUsd)
+            statement.setBigDecimal(7, amounts.grossAmountUsd)
+            statement.setBigDecimal(8, amounts.feeUsd)
+            statement.setObject(9, executedAt.atOffset(UTC))
+            statement.executeQuery().use { rows ->
+                check(rows.next()) { "Expected one inserted execution" }
+                rows.readExecution()
+            }
+        }
+    }
+}
+
+private const val executionColumns =
+    "id, client_request_id, simulation_id, asset_id, side, quantity, unit_price_usd, gross_amount_usd, fee_usd, executed_at"
+
+private fun ResultSet.readExecution() = ExecutedTrade(
+    transactionId = getObject("id", UUID::class.java),
+    clientRequestId = getObject("client_request_id", UUID::class.java),
+    simulationId = getObject("simulation_id", UUID::class.java),
+    assetId = getObject("asset_id", UUID::class.java),
+    side = TradeSide.valueOf(getString("side")),
+    quantity = getBigDecimal("quantity"),
+    unitPriceUsd = getBigDecimal("unit_price_usd"),
+    grossAmountUsd = getBigDecimal("gross_amount_usd"),
+    feeUsd = getBigDecimal("fee_usd"),
+    executedAt = getObject("executed_at", OffsetDateTime::class.java).toInstant(),
+)

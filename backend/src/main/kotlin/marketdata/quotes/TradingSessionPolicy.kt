@@ -2,6 +2,7 @@ package com.am24.marketdata.quotes
 
 import java.time.Clock
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -11,8 +12,8 @@ internal enum class TradingSessionStatus { OPEN, CLOSED, CALENDAR_UNAVAILABLE }
 
 /** Regular sessions for supported US-listed stocks and ETFs. */
 internal class TradingSessionPolicy(private val clock: Clock = Clock.systemUTC()) {
-    fun currentStatus(): TradingSessionStatus {
-        val eastern = clock.instant().atZone(exchangeZone)
+    fun currentStatus(at: Instant = clock.instant()): TradingSessionStatus {
+        val eastern = at.atZone(exchangeZone)
         val date = eastern.toLocalDate()
         if (date.year !in 2026..2027) return TradingSessionStatus.CALENDAR_UNAVAILABLE
         val session = sessionOn(date) ?: return TradingSessionStatus.CLOSED

@@ -96,6 +96,10 @@ internal class MarketQuoteCache(private val freshness: QuoteFreshnessPolicy = Qu
     fun currentQuote(assetId: UUID): CachedMarketQuote =
         freshness.evaluate(getQuote(assetId), connected && quotes[assetId]?.confirmedGeneration == generation)
 
+    @Synchronized
+    fun currentQuote(assetId: UUID, at: Instant): CachedMarketQuote =
+        freshness.evaluate(getQuote(assetId), connected && quotes[assetId]?.confirmedGeneration == generation, at)
+
     /** Returns a detached copy. */
     @Synchronized
     fun snapshot(): Map<UUID, MarketPriceUpdate> = quotes.mapValues { it.value.price }

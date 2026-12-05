@@ -4,6 +4,7 @@ import com.am24.marketdata.MarketPriceUpdate
 import com.am24.marketdata.MarketQuote
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 
 internal enum class QuoteStatus { FRESH, STALE, UNAVAILABLE }
 
@@ -25,8 +26,11 @@ internal class QuoteFreshnessPolicy(
     fun isValid(price: MarketPriceUpdate): Boolean =
         price.priceUsd.signum() > 0 && price.quotedAt <= clock.instant()
 
-    fun evaluate(quote: MarketQuote?, confirmedOnHealthyConnection: Boolean): CachedMarketQuote {
-        val now = clock.instant()
+    fun evaluate(
+        quote: MarketQuote?,
+        confirmedOnHealthyConnection: Boolean,
+        now: Instant = clock.instant(),
+    ): CachedMarketQuote {
         if (quote == null || quote.priceUsd.signum() <= 0 || quote.quotedAt > now) {
             return CachedMarketQuote(null, QuoteStatus.UNAVAILABLE)
         }

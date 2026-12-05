@@ -1,6 +1,7 @@
 package com.am24.simulation
 
 import java.math.BigDecimal
+import java.sql.Connection
 import java.sql.ResultSet
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -51,5 +52,26 @@ internal class SimulationRepository(private val dataSource: DataSource) {
             cashBalanceUsd = getBigDecimal("cash_balance_usd"),
             startedAt = getObject("started_at", OffsetDateTime::class.java).toInstant(),
         )
+    }
+}
+
+internal data class LockedSimulation(
+    val userId: UUID,
+    val active: Boolean,
+    val cashBalanceUsd: BigDecimal
+)
+
+internal fun Connection.lockSimulation(id: UUID): LockedSimulation? = prepareStatement(
+    "SELECT user_id, ended_at, cash_balance_usd " +
+         "FROM simulation_runs " +
+         "WHERE id = ? FOR UPDATE",
+).use { statement ->
+    statement.setObject(1, id)
+    statement.executeQuery().use { rows ->
+        if (rows.next()) LockedSimulation(
+            rows.getObject("user_id", UUID::class.java),
+            rows.getObject("ended_at", OffsetDateTime::class.java) == null,
+            rows.getBigDecimal("cash_balance_usd"),
+        ) else null
     }
 }

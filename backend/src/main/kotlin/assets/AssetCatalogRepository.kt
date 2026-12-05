@@ -3,6 +3,7 @@ package com.am24.assets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.math.BigDecimal
+import java.sql.Connection
 import java.sql.ResultSet
 import java.util.UUID
 import javax.sql.DataSource
@@ -59,24 +60,25 @@ internal class AssetCatalogRepository(private val dataSource: DataSource) {
     }
 
     suspend fun findActive(id: UUID): CatalogAsset? = withContext(Dispatchers.IO) {
-        dataSource.connection.use { connection ->
-            connection.prepareStatement("$ACTIVE_ASSETS AND id = ?").use { statement ->
-                statement.setObject(1, id)
-                statement.executeQuery().use { rows ->
-                    if (rows.next()) rows.readAsset() else null
-                }
-            }
-        }
+        dataSource.connection.use { connection -> connection.findActiveAsset(id) }
     }
-
-    private fun ResultSet.readAsset() = CatalogAsset(
-        id = getObject("id", UUID::class.java),
-        typeCode = getString("type_code"),
-        ticker = getString("ticker"),
-        name = getString("name"),
-        marketCode = getString("market_code"),
-        quoteCurrency = getString("quote_currency"),
-        unit = getString("unit"),
-        quantityStep = getBigDecimal("quantity_step"),
-    )
 }
+
+internal fun Connection.findActiveAsset(id: UUID, lockForTrade: Boolean = false): CatalogAsset? {
+    val lock = if (lockForTrade) " FOR SHARE" else ""
+    return prepareStatement("$ACTIVE_ASSETS AND id = ?$lock").use { statement ->
+        statement.setObject(1, id)
+        statement.executeQuery().use { rows -> if (rows.next()) rows.readAsset() else null }
+    }
+}
+
+private fun ResultSet.readAsset() = CatalogAsset(
+    id = getObject("id", UUID::class.java),
+    typeCode = getString("type_code"),
+    ticker = getString("ticker"),
+    name = getString("name"),
+    marketCode = getString("market_code"),
+    quoteCurrency = getString("quote_currency"),
+    unit = getString("unit"),
+    quantityStep = getBigDecimal("quantity_step"),
+)
