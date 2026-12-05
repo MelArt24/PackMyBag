@@ -77,7 +77,8 @@ The schema defines five asset categories:
 - `CRYPTO`
 - `METAL`
 
-The initial application release focuses on stocks and cryptocurrencies. Other categories are reserved for future expansion.
+The trading MVP focuses on stocks. The other categories are reserved for
+future expansion.
 
 Each asset has a ticker, market identifier, quote currency, unit, and `quantity_step` defining its supported quantity increment.
 
@@ -156,6 +157,26 @@ A client generates one request identifier for each logical trade and reuses it w
 This prevents repeated network requests from executing duplicate transactions.
 
 Executed transactions are immutable during normal application operations.
+
+#### Financial precision
+
+| Value | PostgreSQL type | Backend convention |
+|---|---|---|
+| Quantity and quantity step | `NUMERIC(28,12)` | Require exact representation. Requested quantities must be positive multiples of the asset's step. |
+| Execution price | `NUMERIC(24,10)` | Round the positive server quote to 10 places using HALF_UP before multiplying. Reject a price that rounds to zero. |
+| Average acquisition cost | `NUMERIC(24,10)` | Round the resulting weighted average to 10 places using HALF_UP. |
+| Gross amount, fee, and cash balance | `NUMERIC(20,2)` | Round the quantity times the normalized price to cents using HALF_UP. The fee is zero. Cash changes by the rounded gross amount. |
+
+The gross calculation matches `ck_trades_gross_matches`. A trade is
+rejected if the gross rounds to zero or any stored value exceeds its
+column capacity. Requested quantities with nonzero digits beyond the
+supported scale are rejected.
+
+For buys, the backend adds the actual rounded debit to the existing
+quantity times its stored average cost, then divides by the new quantity.
+On a partial sell the average stays the same. A full sell returns a zero
+remaining quantity in the domain. The future persistence layer will remove
+that holding because stored holdings require positive quantities.
 
 ### 2.6 Portfolio Snapshots
 

@@ -1,0 +1,111 @@
+package com.am24.trading
+
+import java.math.BigDecimal
+import java.math.RoundingMode
+
+private const val QUANTITY_SCALE = 12
+private const val PRICE_SCALE = 10
+private const val MONEY_SCALE = 2
+
+private val zeroPrice = BigDecimal.ZERO.setScale(PRICE_SCALE)
+private val zeroMoney = BigDecimal.ZERO.setScale(MONEY_SCALE)
+private val maxQuantity = BigDecimal("9999999999999999.999999999999")
+
+internal fun validateQuantity(quantity: BigDecimal, quantityStep: BigDecimal): BigDecimal {
+    if (quantity.signum() <= 0) reject(TradeFailure.INVALID_QUANTITY)
+    val normalized = quantity.fit(28, QUANTITY_SCALE)
+    val step = validateStep(quantityStep)
+    if (normalized.remainder(step).signum() != 0) reject(TradeFailure.QUANTITY_STEP_MISMATCH)
+    return normalized
+}
+
+internal fun calculateTradeAmounts(
+    quantity: BigDecimal,
+    quantityStep: BigDecimal,
+    quotePriceUsd: BigDecimal,
+): TradeAmounts {
+    val normalizedQuantity = validateQuantity(quantity, quantityStep)
+    if (quotePriceUsd.signum() <= 0) reject(TradeFailure.INVALID_PRICE)
+    val unitPriceUsd = quotePriceUsd.fit(24, PRICE_SCALE, RoundingMode.HALF_UP)
+    if (unitPriceUsd.signum() == 0) reject(TradeFailure.INVALID_PRICE)
+
+    val gross = normalizedQuantity.multiply(unitPriceUsd).fit(20, MONEY_SCALE, RoundingMode.HALF_UP)
+    if (gross.signum() == 0) reject(TradeFailure.ZERO_GROSS_AMOUNT)
+    return TradeAmounts(normalizedQuantity, unitPriceUsd, gross, zeroMoney)
+}
+
+internal fun calculateTrade(
+    side: TradeSide,
+    quantity: BigDecimal,
+    quantityStep: BigDecimal,
+    quotePriceUsd: BigDecimal,
+    cashBalanceUsd: BigDecimal,
+    heldQuantity: BigDecimal,
+    averageCostUsd: BigDecimal,
+): TradeCalculation {
+    val amounts = calculateTradeAmounts(quantity, quantityStep, quotePriceUsd)
+    val cash = cashBalanceUsd.fit(20, MONEY_SCALE)
+    val held = heldQuantity.fit(28, QUANTITY_SCALE)
+    val average = averageCostUsd.fit(24, PRICE_SCALE)
+    if (cash.signum() < 0 || held.signum() < 0 || average.signum() < 0) {
+        reject(TradeFailure.INVALID_FINANCIAL_STATE)
+    }
+
+    return when (side) {
+        TradeSide.BUY -> {
+            val remainingCash = cash.subtract(amounts.grossAmountUsd)
+            if (remainingCash.signum() < 0) reject(TradeFailure.INSUFFICIENT_CASH)
+            val newQuantity = held.add(amounts.quantity).fit(28, QUANTITY_SCALE)
+            val newAverage = held.multiply(average).add(amounts.grossAmountUsd)
+                .divide(newQuantity, PRICE_SCALE, RoundingMode.HALF_UP)
+                .fit(24, PRICE_SCALE)
+            TradeCalculation(amounts, remainingCash, newQuantity, newAverage)
+        }
+        TradeSide.SELL -> {
+            val remainingQuantity = held.subtract(amounts.quantity)
+            if (remainingQuantity.signum() < 0) reject(TradeFailure.INSUFFICIENT_HOLDINGS)
+            val remainingCash = cash.add(amounts.grossAmountUsd).fit(20, MONEY_SCALE)
+            val remainingAverage = if (remainingQuantity.signum() == 0) zeroPrice else average
+            TradeCalculation(amounts, remainingCash, remainingQuantity, remainingAverage)
+        }
+    }
+}
+
+/** ADTV and cumulative buys are in asset units. The caller supplies the session's buy total. */
+internal fun remainingPurchaseAllowance(
+    averageDailyTradingVolume: BigDecimal,
+    purchasedQuantity: BigDecimal,
+    quantityStep: BigDecimal,
+): BigDecimal {
+    if (averageDailyTradingVolume.signum() < 0 || purchasedQuantity.signum() < 0) {
+        reject(TradeFailure.INVALID_LIQUIDITY_DATA)
+    }
+    val step = validateStep(quantityStep)
+    val remaining = averageDailyTradingVolume.movePointLeft(2).subtract(purchasedQuantity)
+        .max(BigDecimal.ZERO).min(maxQuantity)
+    return remaining.divide(step, 0, RoundingMode.DOWN).multiply(step)
+}
+
+private fun validateStep(quantityStep: BigDecimal): BigDecimal {
+    if (quantityStep.signum() <= 0) reject(TradeFailure.INVALID_QUANTITY_STEP)
+    return quantityStep.fit(28, QUANTITY_SCALE)
+}
+
+private fun BigDecimal.fit(
+    precision: Int,
+    scale: Int,
+    rounding: RoundingMode = RoundingMode.UNNECESSARY,
+): BigDecimal {
+    if (signum() == 0) return BigDecimal.ZERO.setScale(scale)
+    val integerDigits = precision().toLong() - scale()
+    if (integerDigits > precision - scale) reject(TradeFailure.NUMERIC_OVERFLOW)
+    if (rounding == RoundingMode.UNNECESSARY && stripTrailingZeros().scale() > scale) {
+        reject(TradeFailure.UNSUPPORTED_PRECISION)
+    }
+    if (integerDigits < -scale) return BigDecimal.ZERO.setScale(scale)
+    val normalized = setScale(scale, rounding)
+    if (normalized.precision() > precision) reject(TradeFailure.NUMERIC_OVERFLOW)
+    return normalized
+}
+
+private fun reject(failure: TradeFailure): Nothing = throw TradeValidationException(failure)

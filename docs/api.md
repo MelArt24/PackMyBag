@@ -28,6 +28,7 @@ planned endpoints are not available until implemented.
 | GET (WebSocket) | [`/market/quotes/stream`](#6-market-quote-stream) | Bearer access token | Implemented |
 | GET | [`/assets`](#111-list-assets) | Bearer access token | Implemented |
 | GET | [`/assets/{id}`](#112-get-asset) | Bearer access token | Implemented |
+| POST | [`/trades`](#12-execute-trade-planned) | Bearer access token | Planned |
 | GET | [`/`](#9-development-endpoints) | None | Development |
 | GET | [`/json/kotlinx-serialization`](#9-development-endpoints) | None | Development |
 
@@ -514,3 +515,58 @@ digits are accepted.
 | 401 | Missing, invalid, or expired access token. See the Bearer challenge in `WWW-Authenticate`. |
 | 404 | JSON `{"error":"Asset not found"}` for a missing or inactive asset. |
 | 500 | Unexpected server failure, using the standard server error response. |
+
+## 12. Execute Trade (Planned)
+
+`POST /trades` is planned and unavailable in the current backend. Send a
+Bearer access token and a JSON body with the following fields.
+
+```json
+{
+  "clientRequestId": "486ec20e-8210-4729-8aa6-2ddb13effa67",
+  "simulationId": "152e8132-222a-47ce-af29-a964a52ea791",
+  "assetId": "b69b101c-c53c-459d-89a6-eea3ce97a7de",
+  "side": "BUY",
+  "quantity": "0.125"
+}
+```
+
+The IDs are UUID strings, side is `BUY` or `SELL`, and quantity is a
+positive plain decimal string that must fit the database and match the
+asset's quantity step. The token supplies the user identity. The backend
+validates simulation ownership and determines the execution price and
+financial state.
+
+Both successful statuses return the same immutable transaction shape.
+
+```json
+{
+  "transactionId": "f07e8b64-1178-48ff-ad1a-8b06f6d1fb3d",
+  "clientRequestId": "486ec20e-8210-4729-8aa6-2ddb13effa67",
+  "simulationId": "152e8132-222a-47ce-af29-a964a52ea791",
+  "assetId": "b69b101c-c53c-459d-89a6-eea3ce97a7de",
+  "side": "BUY",
+  "quantity": "0.125000000000",
+  "unitPriceUsd": "200.0000000000",
+  "grossAmountUsd": "25.00",
+  "feeUsd": "0.00",
+  "executedAt": "2026-12-04T15:00:00Z"
+}
+```
+
+Decimals are strings and `executedAt` is a UTC ISO 8601 timestamp.
+Idempotency is scoped to `(simulationId, clientRequestId)`. An identical
+replay has the same asset, side, and numeric quantity. The replay returns
+the original execution even if the simulation has since been archived or
+the market has closed.
+
+| Status | Planned behavior |
+|---|---|
+| 201 | New trade executed. |
+| 200 | Identical successfully executed request replayed. |
+| 400 | Malformed body, invalid UUID or side, or invalid quantity, precision, or quantity step. |
+| 401 | Missing, invalid, or expired access token. |
+| 404 | Simulation missing or owned by another user, or asset missing or inactive. |
+| 409 | Conflicting reuse of `clientRequestId`, or a new request against an archived simulation. |
+| 422 | Ineligible asset, zero rounded gross, financial capacity exceeded, insufficient cash or holdings, stock purchase allowance exceeded, or regular session closed. |
+| 503 | Eligible quote missing or stale, trading calendar unavailable, or required stock ADTV unavailable. |

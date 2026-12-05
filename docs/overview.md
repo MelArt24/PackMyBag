@@ -36,11 +36,11 @@ Users may also enter a custom amount between **$100 and $20,000**, inclusive.
 
 ### 3.2 Supported Assets
 
-**Initial release:**
+**Trading MVP:**
 - Stocks
-- Cryptocurrencies
 
 **Potential future expansion:**
+- Cryptocurrencies
 - ETFs
 - Currencies
 - Precious metals
@@ -55,7 +55,11 @@ Confirmed rules:
 
 - Purchases cannot exceed the available virtual cash balance.
 - Sales cannot exceed the quantity currently held.
-- Transactions use market-based asset prices.
+- BUY and SELL are market orders using the latest eligible server-side
+  quote in virtual USD. Orders allow fractional quantities in multiples of
+  the asset's quantity step.
+- The MVP has no slippage tolerance. A trade executes in full or is rejected.
+- Buys update the weighted average acquisition cost. Partial sells preserve it.
 - Both buys and sells of supported US-listed stocks and ETFs require a fresh
   quote and an open regular trading session. Sessions run Monday through Friday
   from 09:30 inclusive to 16:00 exclusive in America/New_York, subject to
@@ -65,16 +69,20 @@ Confirmed rules:
   These trading-hour restrictions apply to US-listed stocks and ETFs.
 - Missing or stale price data must not be used to execute transactions.
 - Duplicate transaction requests must not create duplicate trades.
-- Trading operations must maintain consistent balances and holdings.
+- Cash, holdings, and the immutable transaction update atomically.
 - Trading commissions are initially zero, with support for introducing fees later.
 
 **Stock purchase limits:**
 
 A user's cumulative purchases of a stock within a trading session cannot exceed 1% of its Average Daily Trading Volume (ADTV), calculated over the previous 20 completed trading sessions.
 
-Repeated purchases within the same session count toward this limit.
+The limit is tracked per user, asset, and trading session. Purchases across
+the user's simulations count toward the same limit if the user resets during
+the session. Sales do not restore allowance. The maximum permitted quantity
+is rounded down to the asset's quantity step.
 
-The corresponding liquidity rules for cryptocurrencies require further specification.
+Cryptocurrency integration, dividends, short selling, margin trading, and
+limit orders are postponed.
 
 ## 4. Portfolio Management
 
@@ -166,7 +174,6 @@ The following topics require further specification:
 - Exact achievement definitions and XP rewards.
 - Dividend processing rules.
 - Final asset catalog and search behavior.
-- Detailed trading execution and pricing policies.
 
 ## 10. Scope Boundaries
 

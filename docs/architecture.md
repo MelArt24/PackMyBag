@@ -11,8 +11,10 @@ All financial operations use virtual funds. No real trades are executed.
 **Current status:** The Android application and Ktor backend are under
 development. PostgreSQL integration, registration, login, token refresh, and
 logout are implemented. The backend can initialize its in-memory stock
-quote cache using Tiingo REST and WebSocket updates and evaluate quote freshness and US equity sessions. Trading operations and cloud
-deployment remain planned.
+quote cache using Tiingo REST and WebSocket updates and evaluate quote
+freshness and US equity sessions. Trading domain models and pure financial
+calculations are implemented. Trade execution and cloud deployment remain
+planned.
 
 ## 2. High-Level Architecture
 
@@ -365,14 +367,31 @@ session revocation remains planned.
 
 ### 4.2 Buy or Sell Operation
 
-1. The user submits a trade request.
-2. The backend authenticates the user and identifies the active simulation.
-3. The backend validates the asset, quantity, applicable trading limits, session status for US-listed stocks and ETFs, and price freshness.
-4. The backend verifies the available balance or holdings.
-5. The backend atomically records the transaction and updates the simulation's financial state.
-6. The result is returned to the Android application.
+The `trading` package calculates market-order amounts, cash, holdings,
+weighted average cost, and the remaining stock purchase allowance. It takes
+decimal values as inputs and has no HTTP, database, or provider dependencies.
+See the [financial precision rules](database.md#financial-precision).
 
-Duplicate requests must not execute the same intended transaction more than once.
+The planned execution flow authenticates the user and verifies simulation
+ownership before resolving idempotency within that simulation. Identical
+replays return the original immutable transaction, including after the
+simulation has been archived. Conflicting reuse of the request ID fails.
+
+For a new BUY or SELL, the backend will require an active simulation and
+an eligible asset. It will use the latest eligible server-side quote and
+the existing freshness and regular-session policies to reject stale or
+unavailable quotes and closed or unknown sessions. Execution uses virtual
+USD and zero fees. Slippage tolerance is outside the MVP.
+
+The backend will supply ADTV in asset units for the previous 20 completed
+sessions and sum the user's purchases of the stock in the current session
+across simulations. The 1% allowance is reduced by buys only and rounded
+down to a whole quantity step. The allowance check and cash and holdings
+checks must be coordinated with trade and reset writes to prevent concurrent
+operations from overspending the allowance, cash, or holdings. The backend
+will record the trade and apply all balance and position changes atomically.
+Invalid orders fail in full. Cryptocurrency integration, dividends, short
+selling, margin trading, and limit orders are postponed.
 
 ### 4.3 Portfolio Retrieval
 
