@@ -59,6 +59,104 @@ class TradingServiceTest {
     }
 
     @Test
+    fun `fractional partial sale credits rounded proceeds and preserves acquisition cost without ADTV`() {
+        val fixture = Fixture(
+            side = TradeSide.SELL, holding = sellHolding, liquidityDate = null, price = "200.05",
+        )
+        val result = fixture.execute()
+        assertFalse(result.replayed)
+        assertEquals(TradeSide.SELL, result.trade.side)
+        assertEquals(BigDecimal("0.125000000000"), result.trade.quantity)
+        assertEquals(BigDecimal("25.01"), result.trade.grossAmountUsd)
+        assertEquals(BigDecimal("0.00"), result.trade.feeUsd)
+        assertEquals(BigDecimal("525.01"), fixture.jdbc.parameters("UPDATE simulation_runs")[1])
+        val holding = fixture.jdbc.parameters("INSERT INTO holdings")
+        assertEquals(BigDecimal("0.875000000000"), holding[3])
+        assertEquals(BigDecimal("100.1234567890"), holding[4])
+        assertEquals("SELL", fixture.jdbc.parameters("INSERT INTO transactions")[4])
+        assertTrue(fixture.jdbc.sql.none { "SUM(t.quantity)" in it })
+        assertEquals(listOf("commit", "close"), fixture.jdbc.events.takeLast(2))
+    }
+
+    @Test
+    fun `full sale deletes only the sold holding and credits cash`() {
+        val fixture = Fixture(side = TradeSide.SELL, holding = sellHolding)
+        val result = fixture.execute(fixture.command.copy(quantity = BigDecimal.ONE))
+        assertEquals(BigDecimal("200.00"), result.trade.grossAmountUsd)
+        assertEquals(BigDecimal("700.00"), fixture.jdbc.parameters("UPDATE simulation_runs")[1])
+        assertEquals(
+            mapOf<Int, Any?>(1 to fixture.command.simulationId, 2 to fixture.command.assetId),
+            fixture.jdbc.parameters("DELETE FROM holdings WHERE simulation_id = ? AND asset_id = ?"),
+        )
+        assertTrue(fixture.jdbc.sql.none { it.startsWith("INSERT INTO holdings") })
+        assertEquals(listOf("commit", "close"), fixture.jdbc.events.takeLast(2))
+    }
+
+    @Test
+    fun `rejects sales exceeding available holdings including missing positions`() {
+        Fixture(side = TradeSide.SELL, holding = sellHolding).run {
+            reject(TradeFailure.INSUFFICIENT_HOLDINGS, command.copy(quantity = BigDecimal("1.001")))
+        }
+        Fixture(side = TradeSide.SELL).reject(TradeFailure.INSUFFICIENT_HOLDINGS)
+    }
+
+    @Test
+    fun `new sales require an active simulation open market and fresh quote`() {
+        Fixture(side = TradeSide.SELL, holding = sellHolding, archived = true)
+            .reject(TradeFailure.SIMULATION_INACTIVE)
+        Fixture(side = TradeSide.SELL, holding = sellHolding, now = Instant.parse("2026-11-27T18:00:00Z"))
+            .reject(TradeFailure.MARKET_CLOSED)
+        Fixture(side = TradeSide.SELL, holding = sellHolding, quoteAgeSeconds = 121)
+            .reject(TradeFailure.QUOTE_UNAVAILABLE)
+    }
+
+    @Test
+    fun `replays stored sales after market close and archival without financial writes`() {
+        for (archived in listOf(false, true)) {
+            val fixture = Fixture(
+                side = TradeSide.SELL, previousExecution = true, archived = archived,
+                now = Instant.parse("2026-11-27T18:00:00Z"), quoteAgeSeconds = null, liquidityDate = null,
+            )
+            val result = fixture.execute(fixture.command.copy(quantity = BigDecimal("0.12500")))
+            assertTrue(result.replayed)
+            assertEquals(fixture.transactionId, result.trade.transactionId)
+            assertEquals(TradeSide.SELL, result.trade.side)
+            assertEquals(BigDecimal("25.00"), result.trade.grossAmountUsd)
+            assertEquals(2, fixture.jdbc.sql.size)
+            assertEquals(listOf("commit", "close"), fixture.jdbc.events.takeLast(2))
+        }
+    }
+
+    @Test
+    fun `rejects conflicting reuse of a sale request ID`() {
+        Fixture(side = TradeSide.SELL, previousExecution = true).run {
+            reject(TradeFailure.IDEMPOTENCY_CONFLICT, command.copy(side = TradeSide.BUY))
+        }
+        Fixture(side = TradeSide.SELL, previousExecution = true).run {
+            reject(TradeFailure.IDEMPOTENCY_CONFLICT, command.copy(quantity = BigDecimal.ONE))
+        }
+    }
+
+    @Test
+    fun `rolls back sale proceeds and holding deletion when execution insert fails`() {
+        val failure = SQLException("injected transaction write failure")
+        val fixture = Fixture(side = TradeSide.SELL, holding = sellHolding, writeFailure = failure)
+        assertSame(failure, assertFailsWith<SQLException> {
+            fixture.execute(fixture.command.copy(quantity = BigDecimal.ONE))
+        })
+        val writes = fixture.jdbc.sql.takeLast(3)
+        assertTrue(writes[0].startsWith("UPDATE simulation_runs"))
+        assertTrue(writes[1].startsWith("DELETE FROM holdings"))
+        assertTrue(writes[2].startsWith("INSERT INTO transactions"))
+        assertEquals(listOf("rollback", "close"), fixture.jdbc.events.takeLast(2))
+        assertFalse("commit" in fixture.jdbc.events)
+    }
+
+    private val sellHolding = mapOf(
+        "quantity" to BigDecimal.ONE, "average_cost_usd" to BigDecimal("100.1234567890"),
+    )
+
+    @Test
     fun `checks session allowance across all user runs and includes the exact boundary`() {
         val fixture = Fixture(purchased = "9.875")
         fixture.execute()
@@ -163,11 +261,12 @@ class TradingServiceTest {
         simulationExists: Boolean = true,
         assetType: String? = "STOCK",
         writeFailure: Throwable? = null,
+        side: TradeSide = TradeSide.BUY,
     ) {
         val userId = UUID.randomUUID()
         val transactionId = UUID.randomUUID()
         val command = TradeCommand(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
-            TradeSide.BUY, BigDecimal("0.125"))
+            side, BigDecimal("0.125"))
         private val clock = Clock.fixed(now, UTC)
         private val quotes = MarketQuoteCache(QuoteFreshnessPolicy(clock = clock)).apply {
             setConnected(true)
@@ -187,7 +286,7 @@ class TradingServiceTest {
                     "cash_balance_usd" to BigDecimal(cash),
                 ) else null
                 "FROM transactions WHERE" in sql -> if (previousExecution) executionRow(mapOf(
-                    1 to command.simulationId, 2 to command.assetId, 3 to command.clientRequestId, 4 to "BUY",
+                    1 to command.simulationId, 2 to command.assetId, 3 to command.clientRequestId, 4 to side.name,
                     5 to BigDecimal("0.125000000000"), 6 to BigDecimal("200.0000000000"),
                     7 to BigDecimal("25.00"), 8 to BigDecimal("0.00"),
                     9 to Instant.parse("2026-11-27T15:00:00Z").atOffset(UTC),
@@ -213,7 +312,7 @@ class TradingServiceTest {
 
         fun reject(failure: TradeFailure, command: TradeCommand = this.command, userId: UUID = this.userId) {
             assertEquals(failure, assertFailsWith<TradeValidationException> { execute(command, userId) }.failure)
-            assertTrue(jdbc.sql.none { it.startsWith("UPDATE") || it.startsWith("INSERT") })
+            assertTrue(jdbc.sql.none { it.startsWith("UPDATE") || it.startsWith("INSERT") || it.startsWith("DELETE") })
             assertEquals(listOf("rollback", "close"), jdbc.events.takeLast(2))
         }
 

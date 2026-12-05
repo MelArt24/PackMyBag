@@ -292,18 +292,19 @@ Database constraints provide additional protection but do not replace applicatio
 
 ### Trade locking and idempotency
 
-BUY execution uses a single JDBC connection at PostgreSQL `READ COMMITTED`.
+BUY and SELL execution use a single JDBC connection at PostgreSQL `READ COMMITTED`.
 It locks the requested simulation with `SELECT ... FOR UPDATE` and checks
 ownership before reading a transaction by `(simulation_id, client_request_id)`.
 The original execution is replayed when asset, side, and numeric quantity
 match. Replays perform no financial writes.
 
-For a new BUY, the asset row is locked with `FOR SHARE` so its eligibility
-and quantity step stay stable through commit. The service sums BUY
+For a new trade, the asset row is locked with `FOR SHARE` so its eligibility
+and quantity step stay stable through commit. For a BUY, the service sums BUY
 quantities across all simulations belonging to the user, including archived
-runs, over the exchange session's half-open UTC interval. It then writes the
-cash balance, holding, and transaction before committing. The holding write
-preserves both closing valuation columns.
+runs, over the exchange session's half-open UTC interval. Both sides write
+the cash balance, holding change, and transaction before committing. Holding
+updates preserve both closing valuation columns. A full SELL deletes the
+holding. A financial write failure rolls back the entire trade.
 
 The one-active-run unique index and the simulation row lock serialize
 successful BUYs for a user. A subsequent BUY reads the aggregate in a

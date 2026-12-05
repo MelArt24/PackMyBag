@@ -12,9 +12,8 @@ All financial operations use virtual funds. No real trades are executed.
 development. PostgreSQL integration, registration, login, token refresh, and
 logout are implemented. The backend can initialize its in-memory stock
 quote cache using Tiingo REST and WebSocket updates and evaluate quote
-freshness and US equity sessions. The backend implements internal BUY
-execution. The public trade route, SELL execution, and cloud deployment
-remain planned.
+freshness and US equity sessions. The backend implements internal BUY and
+SELL execution. The public trade route and cloud deployment remain planned.
 
 ## 2. High-Level Architecture
 
@@ -378,7 +377,7 @@ ownership before looking up the request ID. An identical replay returns
 the original immutable transaction and a replay flag, including after
 archival or market close. Conflicting reuse of the request ID fails.
 
-A new BUY requires an active simulation and a supported active stock.
+A new trade requires an active simulation and a supported active stock.
 After taking the database locks, the service captures one execution
 instant for the exchange calendar, quote freshness, liquidity lookup,
 and persisted timestamp. Quotes and liquidity are read from the
@@ -418,9 +417,11 @@ verification requires a corporate-actions feed available before the open.
 
 BUY execution sums successful purchases per user, asset, and session
 across both active and archived simulations using PostgreSQL transaction
-history. Sales do not restore allowance. The service checks the remaining
-allowance and cash, then writes the balance, holding, and immutable
-transaction atomically. See the [database locking protocol and manual
+history. Sales do not restore allowance. BUY checks the remaining allowance
+and cash. SELL checks the held quantity and credits sale proceeds. A partial
+sale preserves the weighted average acquisition cost, and a full sale
+deletes the holding. Both sides write the balance, holding change, and
+immutable transaction atomically. See the [database locking protocol and manual
 verification](database.md#trade-locking-and-idempotency).
 
 ### 4.3 Portfolio Retrieval

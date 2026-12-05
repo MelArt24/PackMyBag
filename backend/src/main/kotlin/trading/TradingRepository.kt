@@ -114,6 +114,15 @@ internal class TradingTransaction(private val connection: Connection) {
         }
     }
 
+    fun deleteHolding(simulationId: UUID, assetId: UUID) {
+        val sql = "DELETE FROM holdings WHERE simulation_id = ? AND asset_id = ?"
+        connection.prepareStatement(sql).use { statement ->
+            statement.setObject(1, simulationId)
+            statement.setObject(2, assetId)
+            check(statement.executeUpdate() == 1) { "Expected one holding deletion" }
+        }
+    }
+
     fun insertExecution(command: TradeCommand, amounts: TradeAmounts, executedAt: Instant): ExecutedTrade {
         val sql = """
             INSERT INTO transactions (simulation_id, asset_id, client_request_id, side,

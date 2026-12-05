@@ -33,7 +33,6 @@ internal class TradingService(
             }
 
             if (!simulation.active) fail(TradeFailure.SIMULATION_INACTIVE)
-            if (command.side != TradeSide.BUY) fail(TradeFailure.UNSUPPORTED_SIDE)
             val asset = findTradeAsset(command.assetId) ?: fail(TradeFailure.ASSET_NOT_FOUND)
             if (asset.typeCode != "STOCK" ||
                 !StockAsset(asset.id, asset.ticker, asset.marketCode, asset.quoteCurrency).isSupported()
@@ -50,18 +49,21 @@ internal class TradingService(
                 TradingSessionStatus.CALENDAR_UNAVAILABLE -> fail(TradeFailure.CALENDAR_UNAVAILABLE)
                 TradingSessionStatus.OPEN -> Unit
             }
-            val sessionDate = executedAt.atZone(TradingSessionPolicy.exchangeZone).toLocalDate()
-            val session = checkNotNull(sessions.sessionOn(sessionDate))
             val cachedQuote = quotes.currentQuote(command.assetId, executedAt)
             val quote = cachedQuote.quote
             if (!cachedQuote.isTradingEligible || quote == null) fail(TradeFailure.QUOTE_UNAVAILABLE)
-            val limit = liquidity.purchaseLimit(command.assetId, executedAt) ?: fail(TradeFailure.LIQUIDITY_UNAVAILABLE)
+            if (command.side == TradeSide.BUY) {
+                val sessionDate = executedAt.atZone(TradingSessionPolicy.exchangeZone).toLocalDate()
+                val session = checkNotNull(sessions.sessionOn(sessionDate))
+                val limit = liquidity.purchaseLimit(command.assetId, executedAt)
+                    ?: fail(TradeFailure.LIQUIDITY_UNAVAILABLE)
 
-            // The one-active-run constraint and the reset lock protocol serialize
-            // this aggregate with every other successful BUY for the user.
-            val purchased = sessionPurchases(userId, command.assetId, session.open.toInstant(), session.close.toInstant())
-            if (quantity > remainingPurchaseAllowance(limit.adtv, purchased, asset.quantityStep)) {
-                fail(TradeFailure.PURCHASE_ALLOWANCE_EXCEEDED)
+                // The one-active-run constraint and the reset lock protocol serialize
+                // this aggregate with every other successful BUY for the user.
+                val purchased = sessionPurchases(userId, command.assetId, session.open.toInstant(), session.close.toInstant())
+                if (quantity > remainingPurchaseAllowance(limit.adtv, purchased, asset.quantityStep)) {
+                    fail(TradeFailure.PURCHASE_ALLOWANCE_EXCEEDED)
+                }
             }
 
             val calculation = calculateTrade(
@@ -69,7 +71,11 @@ internal class TradingService(
                 holding?.quantity ?: BigDecimal.ZERO, holding?.averageCostUsd ?: BigDecimal.ZERO,
             )
             updateCash(command.simulationId, calculation.cashBalanceUsd)
-            saveHolding(command, calculation, executedAt)
+            if (calculation.remainingQuantity.signum() == 0) {
+                deleteHolding(command.simulationId, command.assetId)
+            } else {
+                saveHolding(command, calculation, executedAt)
+            }
             TradeExecution(insertExecution(command, calculation.amounts, executedAt), replayed = false)
         }
     }
