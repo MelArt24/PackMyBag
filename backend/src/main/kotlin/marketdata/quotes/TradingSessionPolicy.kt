@@ -5,6 +5,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZonedDateTime
 
 internal enum class TradingSessionStatus { OPEN, CLOSED, CALENDAR_UNAVAILABLE }
 
@@ -14,21 +15,55 @@ internal class TradingSessionPolicy(private val clock: Clock = Clock.systemUTC()
         val eastern = clock.instant().atZone(exchangeZone)
         val date = eastern.toLocalDate()
         if (date.year !in 2026..2027) return TradingSessionStatus.CALENDAR_UNAVAILABLE
-        if (date.dayOfWeek in weekend || date in holidays) return TradingSessionStatus.CLOSED
-
-        val time = eastern.toLocalTime()
-        val close = if (date in earlyClosures) earlyClose else regularClose
-        return if (time >= opening && time < close) TradingSessionStatus.OPEN else TradingSessionStatus.CLOSED
+        val session = sessionOn(date) ?: return TradingSessionStatus.CLOSED
+        return if (session.contains(eastern)) {
+            TradingSessionStatus.OPEN
+        } else {
+            TradingSessionStatus.CLOSED
+        }
     }
 
-    private companion object {
-        val exchangeZone: ZoneId = ZoneId.of("America/New_York")
-        val opening: LocalTime = LocalTime.of(9, 30)
-        val regularClose: LocalTime = LocalTime.of(16, 0)
-        val earlyClose: LocalTime = LocalTime.of(13, 0)
-        val weekend = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
+    fun sessionOn(date: LocalDate): RegularSession? {
+        if (date !in firstCalendarDate..lastCalendarDate || date.dayOfWeek in weekend || date in holidays) return null
+        val close = if (date in earlyClosures) earlyClose else regularClose
+        return RegularSession(date, date.atTime(opening).atZone(exchangeZone), date.atTime(close).atZone(exchangeZone))
+    }
 
-        val holidays = setOf(
+    fun sessionAtOrAfter(date: LocalDate): RegularSession? {
+        var candidate = date
+        while (candidate in firstCalendarDate..lastCalendarDate) {
+            sessionOn(candidate)?.let { return it }
+            candidate = candidate.plusDays(1)
+        }
+        return null
+    }
+
+    fun previousSessions(target: LocalDate, count: Int): List<RegularSession> =
+        generateSequence(target.minusDays(1)) { it.minusDays(1) }
+            .takeWhile { it in firstCalendarDate..lastCalendarDate }
+            .mapNotNull(::sessionOn)
+            .take(count)
+            .toList()
+            .asReversed()
+
+    internal data class RegularSession(
+        val date: LocalDate,
+        val open: ZonedDateTime,
+        val close: ZonedDateTime
+    ) {
+        fun contains(time: ZonedDateTime): Boolean = time in open..<close
+    }
+
+    companion object {
+        val exchangeZone: ZoneId = ZoneId.of("America/New_York")
+        private val firstCalendarDate = LocalDate.of(2025, 11, 1)
+        private val lastCalendarDate = LocalDate.of(2027, 12, 31)
+        private val opening: LocalTime = LocalTime.of(9, 30)
+        private val regularClose: LocalTime = LocalTime.of(16, 0)
+        private val earlyClose: LocalTime = LocalTime.of(13, 0)
+        private val weekend = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
+
+        private val holidays = setOf(
             LocalDate.of(2026, 1, 1),
             LocalDate.of(2026, 1, 19),
             LocalDate.of(2026, 2, 16),
@@ -51,7 +86,7 @@ internal class TradingSessionPolicy(private val clock: Clock = Clock.systemUTC()
             LocalDate.of(2027, 12, 24),
         )
 
-        val earlyClosures = setOf(
+        private val earlyClosures = setOf(
             LocalDate.of(2026, 11, 27),
             LocalDate.of(2026, 12, 24),
             LocalDate.of(2027, 11, 26),

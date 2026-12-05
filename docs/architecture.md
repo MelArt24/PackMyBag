@@ -383,11 +383,40 @@ the existing freshness and regular-session policies to reject stale or
 unavailable quotes and closed or unknown sessions. Execution uses virtual
 USD and zero fees. Slippage tolerance is outside the MVP.
 
-The backend will supply ADTV in asset units for the previous 20 completed
-sessions and sum the user's purchases of the stock in the current session
-across simulations. The 1% allowance is reduced by buys only and rounded
-down to a whole quantity step. The allowance check and cash and holdings
-checks must be coordinated with trade and reset writes to prevent concurrent
+The backend's application-scoped stock liquidity cache supplies ADTV and
+the initial purchase limit by asset UUID during the applicable regular
+session. Entries include the target session, coverage dates, and calculation
+time. A missing entry prevents a BUY. A SELL does not depend on this cache.
+Liquidity data is kept in memory.
+
+The background worker loads supported active US stocks at startup and
+refreshes on trading days at 07:00 America/New_York, after the previous
+session's EOD publication window. It retries transient requests and retries
+incomplete refreshes on a bounded schedule. The quote and liquidity workers
+share a serial Tiingo REST request budget and honor rate-limit cooldowns.
+The worker uses the same exchange calendar as regular-session trade checks.
+
+For each ticker, approximately 45 calendar days of Tiingo EOD data supply
+the 20 calendar-verified sessions strictly before the target session. The
+worker validates adjusted volumes against raw volume and split factors
+through the previous completed session. Incomplete or inconsistent
+history leaves the limit unavailable. ADTV is the exact mean of the
+validated volumes. The initial allowance is 1% of ADTV, rounded down to
+the asset's quantity step.
+
+The MVP uses Tiingo EOD history alone. A split effective in the target
+session may be absent from the completed history, so that session's limit
+can use the prior share denomination. For example, a 1-for-10 reverse
+split can make an otherwise valid limit ten times too high, while a
+2-for-1 split can make it half as high. If Tiingo adjusts the history
+before publishing the corresponding split factor, validation may make
+the limit unavailable for that session. Restoring target-session
+verification requires a corporate-actions feed available before the open.
+
+Trade execution will sum successful purchases per user, asset, and
+session across simulations using PostgreSQL transaction history. Sales do
+not restore allowance. The allowance check and cash and holdings checks
+must be coordinated with trade and reset writes to prevent concurrent
 operations from overspending the allowance, cash, or holdings. The backend
 will record the trade and apply all balance and position changes atomically.
 Invalid orders fail in full. Cryptocurrency integration, dividends, short

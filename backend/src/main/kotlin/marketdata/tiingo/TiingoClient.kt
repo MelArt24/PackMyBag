@@ -20,6 +20,7 @@ import kotlinx.coroutines.ensureActive
 import java.io.IOException
 import java.nio.channels.UnresolvedAddressException
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
@@ -30,6 +31,7 @@ class TiingoException internal constructor(
     message: String,
     internal val retryable: Boolean,
     internal val retryAfter: Duration? = null,
+    internal val rateLimited: Boolean = false,
 ) : RuntimeException(message) {
     constructor(message: String) : this(message, retryable = false)
 }
@@ -37,6 +39,7 @@ class TiingoException internal constructor(
 class TiingoClient internal constructor(
     private val apiToken: String,
     private val httpClient: HttpClient,
+    private val requestGate: TiingoRequestGate? = null,
 ) : AutoCloseable {
     constructor() : this(
         apiToken = System.getenv("TIINGO_API_TOKEN")?.trim()?.takeIf { it.isNotEmpty() }
@@ -50,6 +53,7 @@ class TiingoClient internal constructor(
                 socketTimeoutMillis = 10_000
             }
         },
+        requestGate = TiingoRequestGate(),
     )
 
     suspend fun getQuote(ticker: String): MarketQuote {
@@ -69,10 +73,26 @@ class TiingoClient internal constructor(
         return decodeTiingoQuotes(requestQuotes(requested.joinToString(",")), requested)
     }
 
+    internal suspend fun getDailyVolumes(ticker: String, start: LocalDate, end: LocalDate): List<DailyStockVolume> {
+        val symbol = normalizeTiingoTicker(ticker)
+        require(symbol.isNotEmpty() && symbol != "." && symbol != ".." && '/' !in symbol && ',' !in symbol)
+        return decodeDailyStockVolumes(request(listOf("tiingo", "daily", symbol, "prices"),
+            mapOf("startDate" to start.toString(), "endDate" to end.toString())))
+    }
+
     private suspend fun requestQuotes(tickerSegment: String): String =
+        request(listOf("tiingo", "equity", "intraday", tickerSegment))
+
+    private suspend fun request(segments: List<String>, parameters: Map<String, String> = emptyMap()): String =
+        requestGate?.run { requestOnce(segments, parameters) } ?: requestOnce(segments, parameters)
+
+    private suspend fun requestOnce(segments: List<String>, parameters: Map<String, String>): String =
         try {
-            httpClient.get("https://api.tiingo.com/tiingo/equity/intraday") {
-                url { appendPathSegments(tickerSegment, encodeSlash = true) }
+            httpClient.get("https://api.tiingo.com") {
+                url {
+                    appendPathSegments(segments, encodeSlash = true)
+                    parameters.forEach { (key, value) -> this.parameters.append(key, value) }
+                }
                 header(HttpHeaders.Authorization, "Token $apiToken")
                 accept(ContentType.Application.Json)
             }.let { response ->
@@ -84,6 +104,7 @@ class TiingoClient internal constructor(
                         "Tiingo rate limit exceeded (HTTP 429)",
                         retryable = true,
                         retryAfter = response.headers[HttpHeaders.RetryAfter].retryAfter() ?: 60.seconds,
+                        rateLimited = true,
                     )
                     408 -> throw TiingoException("Tiingo request timed out (HTTP 408)", retryable = true)
                     in 500..599 -> throw TiingoException(

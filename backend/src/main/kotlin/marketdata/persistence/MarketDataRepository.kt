@@ -18,6 +18,11 @@ internal data class StockAsset(
     val quoteCurrency: String,
 )
 
+internal data class LiquidityStock(
+    val asset: StockAsset,
+    val quantityStep: BigDecimal
+)
+
 internal data class StoredQuote(
     val assetId: UUID,
     val priceUsd: BigDecimal,
@@ -58,6 +63,22 @@ internal class MarketDataRepository(private val dataSource: DataSource) {
             statement.executeQuery().use { rows ->
                 buildList {
                     while (rows.next()) add(rows.readStockAsset())
+                }
+            }
+        }
+    }
+
+    fun listLiquidityStocks(): List<LiquidityStock> = dataSource.connection.use { connection ->
+        val sql = """
+            SELECT id, ticker, market_code, quote_currency, quantity_step
+            FROM assets
+            WHERE is_active AND type_code = 'STOCK'
+            ORDER BY market_code, ticker, id
+        """.trimIndent()
+        connection.prepareStatement(sql).use { statement ->
+            statement.executeQuery().use { rows ->
+                buildList {
+                    while (rows.next()) add(LiquidityStock(rows.readStockAsset(), rows.getBigDecimal("quantity_step")))
                 }
             }
         }

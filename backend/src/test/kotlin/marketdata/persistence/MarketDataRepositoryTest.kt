@@ -38,6 +38,18 @@ class MarketDataRepositoryTest {
     }
 
     @Test
+    fun readsLiquidityQuantityStepAsAnExactDecimal() {
+        val step = BigDecimal("0.000000000001")
+        val jdbc = JdbcStub(rows = listOf(mapOf(
+            "id" to assetId, "ticker" to "AAPL", "market_code" to "NASDAQ",
+            "quote_currency" to "USD", "quantity_step" to step,
+        )))
+        assertEquals(listOf(LiquidityStock(StockAsset(assetId, "AAPL", "NASDAQ", "USD"), step)),
+            jdbc.repository().listLiquidityStocks())
+        assertTrue(jdbc.sql.contains("is_active AND type_code = 'STOCK'"))
+    }
+
+    @Test
     fun readsStoredQuoteWithExactPriceAndNullableChange() {
         val jdbc = JdbcStub(rows = listOf(mapOf(
             "asset_id" to assetId, "price_usd" to price, "day_change_pct" to null,

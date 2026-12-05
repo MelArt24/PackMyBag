@@ -1,6 +1,8 @@
 package com.am24.marketdata.runtime
 
 import com.am24.marketdata.StockQuoteBootstrap
+import com.am24.marketdata.liquidity.StockLiquidityRefresh
+import com.am24.marketdata.liquidity.stockLiquidityCache
 import com.am24.marketdata.persistence.MarketDataRepository
 import com.am24.marketdata.quotes.marketQuoteCache
 import com.am24.marketdata.tiingo.TiingoClient
@@ -14,6 +16,7 @@ import io.ktor.util.AttributeKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import javax.sql.DataSource
 import kotlin.time.Duration.Companion.minutes
@@ -30,10 +33,18 @@ internal fun Application.configureMarketData(dataSource: DataSource) {
     installMarketDataSynchronization {
         try {
             TiingoClient().use { rest ->
-                val bootstrap = StockQuoteBootstrap(MarketDataRepository(dataSource), rest)
-                MarketDataSynchronization(
-                    bootstrap, marketQuoteCache, TiingoWebSocketClient()::streamPrices, minutes.minutes,
-                ).run()
+                val repository = MarketDataRepository(dataSource)
+                val bootstrap = StockQuoteBootstrap(repository, rest)
+                coroutineScope {
+                    launch {
+                        StockLiquidityRefresh(
+                            repository::listLiquidityStocks, rest::getDailyVolumes, stockLiquidityCache,
+                        ).run()
+                    }
+                    MarketDataSynchronization(
+                        bootstrap, marketQuoteCache, TiingoWebSocketClient()::streamPrices, minutes.minutes,
+                    ).run()
+                }
             }
         } catch (_: TiingoException) {
             log.warn("Market data synchronization could not start. Check TIINGO_API_TOKEN.")
