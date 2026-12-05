@@ -25,8 +25,10 @@ import com.am24.packmybag.presentation.MilestonesScreen
 import com.am24.packmybag.presentation.PortfolioScreen
 import com.am24.packmybag.presentation.ProfileScreen
 import com.am24.packmybag.presentation.SettingsScreen
+import com.am24.packmybag.presentation.TradingViewModel
 import com.am24.packmybag.presentation.auth.AuthUiState
 import java.util.UUID
+import java.math.BigDecimal
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
 
@@ -67,12 +69,15 @@ internal fun AppNavigation(
     session: StateFlow<String?>,
     catalog: AssetCatalogRepository,
     quotes: StateFlow<MarketQuotesState>,
+    trading: TradingViewModel,
+    cashBalance: BigDecimal,
     onNavigate: (Any) -> Unit,
     authState: AuthUiState,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val profileAuthState by rememberUpdatedState(authState)
+    val currentCashBalance by rememberUpdatedState(cashBalance)
 
     NavHost(
         navController = navController,
@@ -118,8 +123,15 @@ internal fun AppNavigation(
                 initializer { AssetDetailsViewModel(sessionId, session, UUID.fromString(route.id), catalog, quotes) }
             })
             val state by model.state.collectAsStateWithLifecycle()
+            val trade by trading.state.collectAsStateWithLifecycle()
             SpecificAssetScreen(
                 state = state,
+                assetId = route.id,
+                cashBalance = currentCashBalance,
+                trade = trade?.takeIf { it.sessionId == sessionId },
+                onSubmitTrade = { asset, side, quantity -> trading.submit(sessionId, asset, side, quantity) },
+                onRetryTrade = { trading.retry(sessionId) },
+                onDismissTrade = { trading.dismiss(sessionId, it) },
                 onRetry = model::retry,
                 onNavigateBack = { navController.popBackStack() }
             )

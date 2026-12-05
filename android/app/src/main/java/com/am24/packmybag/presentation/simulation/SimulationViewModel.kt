@@ -65,6 +65,23 @@ internal class SimulationViewModel(
         }
     }
 
+    fun activeSimulation(sessionId: String): Simulation? {
+        val current = state.value?.takeIf { it.sessionId == sessionId && session.value == sessionId }
+        return (current?.status as? SimulationStatus.Active)?.simulation
+    }
+
+    suspend fun refreshActive(sessionId: String): Boolean {
+        if (activeSimulation(sessionId) == null) return false
+        val active = try {
+            repository.getActive(sessionId)
+        } catch (_: SimulationException) {
+            return false
+        } ?: return false
+        if (session.value != sessionId) return false
+        publish(sessionId, SimulationStatus.Active(active))
+        return true
+    }
+
     fun create(sessionId: String, input: String) {
         val current = _state.value ?: return
         val selection = current.status as? SimulationStatus.ChooseAmount ?: return

@@ -9,6 +9,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.am24.packmybag.data.simulation.SimulationRepositoryImpl
+import com.am24.packmybag.data.trading.TradingApi
+import com.am24.packmybag.presentation.TradingViewModel
 import com.am24.packmybag.presentation.auth.AuthViewModel
 import com.am24.packmybag.presentation.simulation.SimulationViewModel
 import com.am24.packmybag.presentation.simulation.SimulationStatus
@@ -35,6 +37,17 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    private val tradingViewModel: TradingViewModel by viewModels {
+        viewModelFactory {
+            initializer {
+                TradingViewModel(
+                    simulationViewModel,
+                    dependencies.marketQuotes.state,
+                    TradingApi(dependencies.api.http, authRepository),
+                )
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -46,7 +59,10 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             PackMyBagTheme {
-                PackMyBagApp(authViewModel, simulationViewModel, dependencies.assetCatalog, dependencies.marketQuotes.state)
+                PackMyBagApp(
+                    authViewModel, simulationViewModel, tradingViewModel,
+                    dependencies.assetCatalog, dependencies.marketQuotes.state,
+                )
             }
         }
     }
