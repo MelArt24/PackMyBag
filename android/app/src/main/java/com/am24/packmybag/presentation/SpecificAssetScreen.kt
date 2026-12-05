@@ -1,6 +1,5 @@
 package com.am24.packmybag.presentation
 
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -26,17 +25,22 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.am24.packmybag.R
+import com.am24.packmybag.data.trading.TradeSide
+import com.am24.packmybag.data.trading.TradeState
 import com.am24.packmybag.domain.CatalogAsset
 import com.am24.packmybag.domain.TradingSessionStatus
 import com.am24.packmybag.presentation.elements.DollarLoadingIndicator
@@ -46,15 +50,24 @@ import com.am24.packmybag.ui.theme.buttonRed
 import com.am24.packmybag.ui.theme.buttonTextGreen
 import com.am24.packmybag.ui.theme.buttonTextRed
 import com.am24.packmybag.ui.theme.lightBlue
+import java.math.BigDecimal
 
 @Composable
 internal fun SpecificAssetScreen(
     state: AssetLoad<QuotedAsset?>,
+    assetId: String,
+    cashBalance: BigDecimal,
+    trade: TradeState?,
+    onSubmitTrade: (CatalogAsset, TradeSide, String) -> Boolean,
+    onRetryTrade: () -> Unit,
+    onDismissTrade: (String) -> Unit,
     onRetry: () -> Unit,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val asset = (state as? AssetLoad.Ready)?.value
+    var tradeSide by rememberSaveable { mutableStateOf<TradeSide?>(null) }
+    val tradeBlocked = trade?.blocksNewTrade == true
     Column(modifier.fillMaxSize()) {
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
@@ -90,8 +103,21 @@ internal fun SpecificAssetScreen(
                     }
                 }
             }
+            if (trade != null && (trade.request.assetId == assetId || tradeBlocked)) {
+                TradeFeedback(trade, onRetryTrade, { onDismissTrade(trade.request.clientRequestId) })
+            }
         }
-        if (asset != null) AssetTradeBar(enabled = asset.canTrade)
+        if (asset != null) AssetTradeBar(enabled = asset.canTrade && !tradeBlocked, onTrade = { tradeSide = it })
+    }
+    val side = tradeSide
+    if (asset != null && side != null) {
+        TradeDialog(
+            asset, side, cashBalance, tradeBlocked,
+            onDismiss = { tradeSide = null },
+            onConfirm = { input ->
+                if (onSubmitTrade(asset.asset, side, input)) tradeSide = null
+            },
+        )
     }
 }
 
@@ -186,11 +212,7 @@ private fun MetadataField(label: Int, value: String, modifier: Modifier) {
 }
 
 @Composable
-private fun AssetTradeBar(enabled: Boolean) {
-    val context = LocalContext.current
-    val onTrade = {
-        Toast.makeText(context, R.string.asset_execution_unavailable, Toast.LENGTH_SHORT).show()
-    }
+private fun AssetTradeBar(enabled: Boolean, onTrade: (TradeSide) -> Unit) {
     Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
         HorizontalDivider(color = Color(0xFF303640))
         Row(
@@ -198,7 +220,7 @@ private fun AssetTradeBar(enabled: Boolean) {
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Button(
-                onClick = onTrade,
+                onClick = { onTrade(TradeSide.BUY) },
                 enabled = enabled,
                 modifier = Modifier.weight(1f).height(52.dp),
                 shape = RoundedCornerShape(16.dp),
@@ -207,7 +229,7 @@ private fun AssetTradeBar(enabled: Boolean) {
                 Text(stringResource(R.string.asset_buy), fontWeight = FontWeight.SemiBold)
             }
             Button(
-                onClick = onTrade,
+                onClick = { onTrade(TradeSide.SELL) },
                 enabled = enabled,
                 modifier = Modifier.weight(1f).height(52.dp),
                 shape = RoundedCornerShape(16.dp),

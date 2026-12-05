@@ -32,6 +32,8 @@ import com.am24.packmybag.domain.SessionStatus
 import kotlinx.coroutines.flow.StateFlow
 import com.am24.packmybag.R
 import com.am24.packmybag.presentation.ChooseSumToInvestScreen
+import com.am24.packmybag.presentation.TradingViewModel
+import java.math.BigDecimal
 import com.am24.packmybag.presentation.auth.AuthUiState
 import com.am24.packmybag.presentation.auth.AuthViewModel
 import com.am24.packmybag.presentation.auth.RegistrationScreen
@@ -45,6 +47,7 @@ import com.am24.packmybag.presentation.simulation.simulationProblemText
 internal fun PackMyBagApp(
     auth: AuthViewModel,
     simulation: SimulationViewModel,
+    trading: TradingViewModel,
     catalog: AssetCatalogRepository,
     quotes: StateFlow<MarketQuotesState>,
 ) {
@@ -58,7 +61,7 @@ internal fun PackMyBagApp(
             DollarLoadingIndicator()
         }
         SessionStatus.SignedOut -> AuthNavigation(auth, ui)
-        SessionStatus.SignedIn -> SimulationGate(simulation, catalog, quotes, ui, auth::signOut)
+        SessionStatus.SignedIn -> SimulationGate(simulation, trading, catalog, quotes, ui, auth::signOut)
     }
     if (ui.busy) {
         Dialog(
@@ -76,6 +79,7 @@ internal fun PackMyBagApp(
 @Composable
 private fun SimulationGate(
     simulation: SimulationViewModel,
+    trading: TradingViewModel,
     catalog: AssetCatalogRepository,
     quotes: StateFlow<MarketQuotesState>,
     authState: AuthUiState,
@@ -104,7 +108,10 @@ private fun SimulationGate(
                     },
                 )
             }
-            is SimulationStatus.Active -> SignedInNavigation(current.sessionId, simulation.session, catalog, quotes, authState, onSignOut)
+            is SimulationStatus.Active -> SignedInNavigation(
+                current.sessionId, simulation.session, catalog, quotes, trading,
+                status.simulation.cashBalanceUsd, authState, onSignOut,
+            )
             is SimulationStatus.Failed -> Box(
                 Modifier.fillMaxSize().padding(24.dp),
                 contentAlignment = Alignment.Center,
@@ -180,6 +187,8 @@ private fun SignedInNavigation(
     session: StateFlow<String?>,
     catalog: AssetCatalogRepository,
     quotes: StateFlow<MarketQuotesState>,
+    trading: TradingViewModel,
+    cashBalance: BigDecimal,
     authState: AuthUiState,
     onSignOut: () -> Unit
 ) {
@@ -208,6 +217,8 @@ private fun SignedInNavigation(
             session = session,
             catalog = catalog,
             quotes = quotes,
+            trading = trading,
+            cashBalance = cashBalance,
             onNavigate = ::navigateTo,
             authState = authState,
             onSignOut = onSignOut,
