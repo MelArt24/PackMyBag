@@ -99,29 +99,8 @@ changes.
 During stream interruptions, the catalog remains available and retained
 prices are labeled stale. The details controls require a synchronized
 stream, a fresh quote, an open market, and server-reported market eligibility.
-See the [asset catalog endpoint reference](api.md#11-asset-catalog).
-
-#### Android trade execution
-
-The Buy and Sell forms validate the quantity increment and show an estimated
-gross amount from the existing quote stream. Android sends the asset UUID,
-active simulation UUID, side, quantity, and an idempotency UUID through the
-shared authenticated HTTP client. The trade result displays the server's
-persisted quantity, execution price, gross amount, fee, and execution time.
-See the [trading endpoint reference](api.md#12-execute-trade).
-
-The activity-scoped trading ViewModel retains one unresolved request across
-navigation and configuration changes. While execution is unconfirmed, new
-orders are blocked and the user can explicitly resend the original payload
-even when the quote stream is offline or the market is closed. The server
-checks for a persisted execution before validating a new order. Pending
-requests are held in memory and cleared when the authenticated session
-changes or the activity's ViewModel is destroyed.
-
-After execution or replay, the simulation ViewModel updates the shared cash
-balance through the active simulation endpoint. A failed balance refresh
-leaves the previous balance in shared state and shows a warning alongside the
-successful receipt. The trade request is never repeated to refresh cash.
+The controls currently provide feedback only. See the
+[asset catalog endpoint reference](api.md#11-asset-catalog).
 
 ### 3.2 Backend Service
 
@@ -494,7 +473,7 @@ Monitoring, backup policies, deployment automation, and infrastructure capacity 
 - Background jobs for portfolio snapshots and market-data updates.
 - Neon database backup, recovery, and connection management policies.
 - Monitoring, logging, and deployment automation.
-- Android architecture for future portfolio integration.
+- Android architecture for future portfolio and trading integrations.
 
 These decisions must be documented when finalized rather than assumed in advance.
 

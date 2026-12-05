@@ -37,7 +37,7 @@ internal data class QuotedAsset(
     val synchronized: Boolean,
 ) {
     val canTrade: Boolean
-        get() = synchronized && quote?.isTradable == true && quote.priceUsd?.signum() == 1 &&
+        get() = synchronized && quote?.isTradable == true && quote.priceUsd != null &&
             quote.quoteStatus == QuoteStatus.FRESH && quote.tradingSessionStatus == TradingSessionStatus.OPEN
 }
 
@@ -96,7 +96,7 @@ internal class AssetDetailsViewModel(
 private val MarketQuotesState.isSynchronized: Boolean
     get() = connection == QuoteConnectionStatus.CONNECTED && synchronization == QuoteSyncStatus.SYNCHRONIZED
 
-internal fun MarketQuotesState.withAsset(asset: CatalogAsset) =
+private fun MarketQuotesState.withAsset(asset: CatalogAsset) =
     QuotedAsset(asset, quotes[asset.id.toString()], isSynchronized)
 
 private inline fun <T, R> AssetLoad<T>.mapReady(transform: (T) -> R): AssetLoad<R> = when (this) {
