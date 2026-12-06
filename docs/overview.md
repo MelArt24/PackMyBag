@@ -97,6 +97,16 @@ The application provides:
 
 Portfolio history is stored using **daily end-of-day snapshots**.
 
+The planned portfolio and transaction-history screens use the user's active
+simulation. Portfolio total P&L compares current cash plus holdings value
+with initial cash. Each holding shows its own unrealized P&L.
+
+The portfolio uses fresh cached prices when available and labels valuations
+that use stale prices. If a holding has no usable price, the app can still
+show cash, quantities, acquisition costs, and the values of other holdings.
+Aggregate valuation and total P&L are unavailable in that case. An empty
+portfolio is fully valued at its cash balance.
+
 Intraday portfolio-value snapshots are not required.
 
 Asset price charts are planned for the following periods:

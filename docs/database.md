@@ -175,8 +175,26 @@ supported scale are rejected.
 For buys, the backend adds the actual rounded debit to the existing
 quantity times its stored average cost, then divides by the new quantity.
 On a partial sell the average stays the same. A full sell returns a zero
-remaining quantity in the domain. The future persistence layer will remove
-that holding because stored holdings require positive quantities.
+remaining quantity in the domain, and trade persistence removes that holding
+because stored holdings require positive quantities.
+
+#### Live portfolio arithmetic
+
+1. Use persisted quantity (12 places), average acquisition cost (10 places),
+   and cash amounts (2 places). Round the cached unit price to 10 places
+   using HALF_UP. A price that rounds to zero is unavailable.
+2. Multiply quantity by average cost and by normalized price separately.
+   Round each product to cents using HALF_UP to get cost basis and market value.
+3. Subtract the rounded cost basis from rounded market value for unrealized
+   P&L. Sum rounded holding market values, add cash for total value, and
+   subtract initial cash for total P&L. An empty sum is `0.00`.
+4. Multiply each P&L by 100 before dividing by its basis (the rounded holding
+   cost basis or initial cash). Round the division directly to 2 places
+   using HALF_UP. A zero denominator yields null.
+
+Missing prices leave cost basis available and suppress price-dependent fields
+for that holding and the portfolio aggregates. The live status names match
+`portfolio_snapshots.valuation_status`. Portfolio reads write zero snapshots.
 
 ### 2.6 Portfolio Snapshots
 
@@ -348,6 +366,33 @@ and their active simulation with 500 USD. Call the service directly.
    and transaction count stay unchanged. Retry with a changed quantity
    and expect `IDEMPOTENCY_CONFLICT`. Retry as another user and expect
    `SIMULATION_NOT_FOUND`.
+
+### Active portfolio read consistency
+
+The repository binds the authenticated user ID and selects only their active
+simulation. One PostgreSQL SELECT joins cash, holdings, and asset metadata
+in one statement snapshot, including holdings linked to inactive assets.
+An ordinary SELECT acquires no row-level write locks. The trade transaction
+commits the cash and holding changes atomically, so the read sees one side
+of that commit consistently.
+
+#### Manual portfolio verification against PostgreSQL
+
+1. Use a disposable database initialized from the schema. Create two users,
+   give each a distinct active simulation, and give the first user an
+   archived simulation and a holding in an inactive asset. Run the repository
+   query for each user and verify that only the matching active run is returned,
+   that the inactive asset is included, and that an active run without
+   holdings still returns its cash row. Try a user with only archived runs
+   and expect no rows.
+2. Open two database sessions. In the first, begin a transaction and change
+   cash and a holding for the same run. Before commit, use the repository
+   SELECT from the second session with the first user's ID bound. Expect
+   the old cash and old holding with no wait on the row write locks.
+3. Commit in the first session. Run the SELECT again at READ COMMITTED and
+   expect the new cash and new holding. When repeated reads overlap the
+   commit, each result must match either the complete old state or the
+   complete new state.
 
 ## 5. Simulation Reset and Archival
 

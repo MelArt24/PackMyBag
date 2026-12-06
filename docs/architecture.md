@@ -452,10 +452,25 @@ verification](database.md#trade-locking-and-idempotency).
 
 ### 4.3 Portfolio Retrieval
 
-1. The Android application requests portfolio information.
-2. The backend retrieves the simulation's holdings and balance.
-3. The backend determines portfolio values using suitable market prices.
-4. The backend returns the portfolio data.
+The backend portfolio repository and valuation service are implemented.
+The HTTP routes and Android integration are planned.
+
+1. Android requests the active portfolio on screen entry, after a successful
+   trade, on manual refresh, and every 30 seconds while the screen is active.
+2. One read-only SQL statement scoped to the authenticated user reads the
+   active simulation, cash, holdings, and asset metadata together.
+3. The service captures one evaluation time and reads the requested quote
+   states under the shared cache lock. Retrieval makes zero provider requests.
+4. The service applies the [portfolio rounding rules](database.md#live-portfolio-arithmetic)
+   and produces the valuations described in the
+   [planned contract](api.md#13-portfolio-and-transaction-history-planned).
+
+The cache retains last known prices on disconnection and marks them stale.
+During market closure, freshness still depends on age and connection
+confirmation. Portfolio valuation runs independently of the trading calendar.
+A restart clears in-memory prices. The runtime repopulates the cache through
+market synchronization for supported active stocks, without loading prices
+from `asset_quotes`. Holdings outside that coverage can remain unavailable.
 
 Historical portfolio performance is based on daily end-of-day snapshots.
 

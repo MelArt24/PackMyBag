@@ -29,6 +29,8 @@ planned endpoints are not available until implemented.
 | GET | [`/assets`](#111-list-assets) | Bearer access token | Implemented |
 | GET | [`/assets/{id}`](#112-get-asset) | Bearer access token | Implemented |
 | POST | [`/trades`](#12-execute-trade) | Bearer access token | Implemented |
+| GET | [`/portfolio`](#131-get-portfolio) | Bearer access token | Planned |
+| GET | [`/transactions`](#132-list-transactions) | Bearer access token | Planned |
 | GET | [`/`](#9-development-endpoints) | None | Development |
 | GET | [`/json/kotlinx-serialization`](#9-development-endpoints) | None | Development |
 
@@ -621,3 +623,77 @@ human-readable `error` and a stable `code`. For example,
    Expect `201`. Try a quantity of `"1e-3"` for `400 INVALID_QUANTITY`,
    an access token for another user for `404 SIMULATION_NOT_FOUND`, and
    remove authorization to verify `401`.
+
+## 13. Portfolio and Transaction History (Planned)
+
+Both endpoints use a Bearer access token and have no request body. The
+backend selects the active simulation for the user identified by the token.
+Archived simulations are outside this contract. The 200 and 404 responses
+use `Cache-Control: no-store`.
+
+| Status | Response |
+|---|---|
+| 200 | The endpoint's JSON response below |
+| 401 | Bearer challenge for a missing, invalid, or expired token |
+| 404 | `{"error":"Active simulation not found"}` |
+| 500 | Standard server error response |
+
+Financial values are plain decimal strings. Quantity uses 12 fractional digits,
+unit prices and average cost use 10, and USD amounts and percentages use 2.
+IDs are UUID strings and timestamps are UTC ISO 8601 strings. Nullable fields
+are present with JSON `null` when their value is unavailable.
+
+### 13.1 Get Portfolio
+
+`GET /portfolio` returns the following fields.
+
+| Field | Meaning |
+|---|---|
+| `simulationId` | Active simulation ID |
+| `initialCashUsd`, `cashBalanceUsd` | Starting cash and available cash |
+| `holdingsValueUsd`, `totalValueUsd` | Holdings value and cash plus holdings value |
+| `totalPnlUsd`, `totalPnlPct` | Profit or loss relative to initial cash |
+| `valuationStatus` | `COMPLETE`, `STALE_QUOTES`, or `UNAVAILABLE` |
+| `valuedAt` | Shared evaluation time for cached quote states |
+| `holdings` | Array of current holdings, ordered by ticker and asset ID ascending |
+
+| Holding field | Meaning |
+|---|---|
+| `assetId`, `ticker`, `name` | Asset identity and catalog display metadata |
+| `quantity`, `averageCostUsd` | Current units and persisted average acquisition cost |
+| `costBasisUsd` | Rounded cost of the remaining position |
+| `currentPriceUsd`, `marketValueUsd` | Cached unit price and rounded holding value |
+| `unrealizedPnlUsd`, `unrealizedPnlPct` | Profit or loss on the remaining position |
+| `quotedAt` | Timestamp of the cached price used |
+| `quoteStatus` | `FRESH`, `STALE`, or `UNAVAILABLE` |
+
+A fresh or stale cached price can value a holding regardless of session or
+asset trading eligibility. For an unavailable price, `currentPriceUsd`,
+`marketValueUsd`, both unrealized P&L fields, and `quotedAt` are null.
+Cost basis and available valuations for other holdings are preserved.
+
+One unavailable holding makes the portfolio `UNAVAILABLE` and sets
+`holdingsValueUsd`, `totalValueUsd`, `totalPnlUsd`, and `totalPnlPct`
+to null. Otherwise, any stale holding yields `STALE_QUOTES`, and all fresh
+holdings yield `COMPLETE`. Empty portfolios return `COMPLETE`, an empty
+holdings array, `"0.00"` holdings value, and total value equal to cash.
+Each percentage is null when its denominator is zero. Quote availability
+affects valuation fields within the 200 response.
+
+### 13.2 List Transactions
+
+`GET /transactions?limit=20&offset=0` returns an object with `simulationId`,
+integer `limit` and `offset`, and a `transactions` array. Each item contains
+the immutable execution fields from [Execute Trade](#12-execute-trade)
+(`transactionId`, `clientRequestId`, `simulationId`, `assetId`, `side`,
+`quantity`, `unitPriceUsd`, `grossAmountUsd`, `feeUsd`, `executedAt`) and
+the associated catalog `ticker` and `name`. Metadata is current catalog
+data. Trades remain visible after an asset becomes inactive.
+
+The default limit is 20 and the accepted range is 1–100. The default
+offset is 0 and the accepted range is 0–2147483647. Query values must be
+single unsigned decimal integers within their ranges. Invalid pagination
+returns 400 with `{"error":"Invalid pagination","code":"INVALID_PAGINATION"}`.
+Rows are ordered by `executed_at DESC, id DESC` before applying the offset
+and limit. An offset past the end returns an empty array. New trades can
+shift later pages between requests.

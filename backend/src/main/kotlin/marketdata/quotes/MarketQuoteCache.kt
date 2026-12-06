@@ -4,6 +4,7 @@ import com.am24.marketdata.MarketPriceUpdate
 import com.am24.marketdata.MarketQuote
 import io.ktor.server.application.Application
 import io.ktor.util.AttributeKey
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
@@ -99,6 +100,13 @@ internal class MarketQuoteCache(private val freshness: QuoteFreshnessPolicy = Qu
     @Synchronized
     fun currentQuote(assetId: UUID, at: Instant): CachedMarketQuote =
         freshness.evaluate(getQuote(assetId), connected && quotes[assetId]?.confirmedGeneration == generation, at)
+
+    /** Captures the evaluation time and requested quote states under one lock. */
+    @Synchronized
+    fun currentQuotes(assetIds: Collection<UUID>, clock: Clock): Pair<Instant, Map<UUID, CachedMarketQuote>> {
+        val at = clock.instant()
+        return at to assetIds.associateWith { currentQuote(it, at) }
+    }
 
     /** Returns a detached copy. */
     @Synchronized
