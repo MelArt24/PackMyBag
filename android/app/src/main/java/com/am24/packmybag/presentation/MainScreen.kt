@@ -1,4 +1,4 @@
-﻿package com.am24.packmybag.presentation
+package com.am24.packmybag.presentation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,23 +23,15 @@ import com.am24.packmybag.R
 import com.am24.packmybag.ui.theme.CodaFontFamily
 import com.am24.packmybag.ui.theme.PackMyBagTheme
 import com.am24.packmybag.ui.theme.lightBlue
-import java.text.NumberFormat
-import java.util.Locale
 
 @Composable
-fun MainScreen(
+internal fun MainScreen(
     onNavigateToPortfolio: () -> Unit,
-    onNavigateToAsset: (String, String, String) -> Unit,
+    onNavigateToAsset: (String) -> Unit,
+    state: PortfolioUiState = PortfolioUiState(),
     modifier: Modifier = Modifier,
 ) {
-    val money = remember { NumberFormat.getCurrencyInstance(Locale.US) }
-    val total = demoHoldings.sumOf { it.valueCents } / 100.0
-    val previous = demoHoldings.sumOf { it.valueCents / 100.0 / (1 + it.dayChangePercent / 100) }
-    val change = total - previous
-    val dailyAssets = demoHoldings
-        .filter { it.type != PortfolioAssetType.CASH }
-        .sortedByDescending { it.valueCents }
-        .take(3)
+    val portfolio = state.portfolio
     var selectedNews by rememberSaveable { mutableStateOf<Int?>(null) }
 
     LazyColumn(
@@ -63,20 +55,15 @@ fun MainScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    money.format(total),
+                    portfolioMoney(portfolio?.totalValueUsd),
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 36.sp
                 )
-                Text(
-                    String.format(Locale.US, "+%s today · +%.2f%%", money.format(change), change / previous * 100),
-                    color = Color(0xFF87CFA5),
-                    style = MaterialTheme.typography.titleSmall
-                )
-                Text(
-                    stringResource(R.string.home_demo_balance),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (portfolio != null) {
+                    Text(stringResource(R.string.trade_cash_balance, portfolioMoney(portfolio.cashBalanceUsd)))
+                    Text(portfolioPnl(R.string.portfolio_pnl, portfolio.totalPnlUsd, portfolio.totalPnlPct))
+                }
+                PortfolioFeedback(state)
             }
         }
         item {
@@ -86,7 +73,7 @@ fun MainScreen(
                     .padding(top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    stringResource(R.string.home_assets_today),
+                    stringResource(R.string.portfolio_holdings),
                     modifier = Modifier.weight(1f),
                     fontFamily = CodaFontFamily,
                     fontSize = 20.sp
@@ -98,58 +85,10 @@ fun MainScreen(
                     )
                 }
             }
-            Column {
-                dailyAssets.forEach { asset ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onNavigateToAsset(asset.name, asset.symbol,
-                                    if (asset.type == PortfolioAssetType.STOCKS) "stocks" else "crypto")
-                            }.padding(vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            Modifier
-                                .size(40.dp)
-                                .background(asset.type.color.copy(alpha = 0.12f), RoundedCornerShape(12.dp)),
-                            contentAlignment = Alignment.Center) {
-                                Text(
-                                    asset.symbol.take(2),
-                                    color = asset.type.color,
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                        }
-                        Column(
-                            Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                asset.name,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                asset.symbol,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Text(
-                            String.format(Locale.US, "%+.1f%%", asset.dayChangePercent),
-                            color = if (asset.dayChangePercent >= 0) Color(0xFF87CFA5) else Color(0xFFE59A9F),
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        Icon(
-                            painterResource(R.drawable.ic_chevron_right),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    HorizontalDivider(color = Color(0xFF282D35))
-                }
-            }
+            if (portfolio?.holdings?.isEmpty() == true) Text(stringResource(R.string.portfolio_empty))
+        }
+        items(portfolio?.holdings.orEmpty().take(3), key = { it.assetId }) { holding ->
+            HoldingCard(holding) { onNavigateToAsset(holding.assetId) }
         }
         item {
             Column(
@@ -246,5 +185,5 @@ private val sampleNews = listOf(
 @Preview(showBackground = true, backgroundColor = 0xFF121212)
 @Composable
 private fun MainScreenPreview() {
-    PackMyBagTheme { MainScreen(onNavigateToPortfolio = { }, onNavigateToAsset = { _, _, _ -> }) }
+    PackMyBagTheme { MainScreen(onNavigateToPortfolio = { }, onNavigateToAsset = { }) }
 }

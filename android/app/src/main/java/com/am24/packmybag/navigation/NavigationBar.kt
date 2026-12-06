@@ -48,7 +48,8 @@ fun BottomNavigationBar(
             }
         )
         NavigationBarItem(
-            selected = currentDestination?.hasRoute<Portfolio>() == true,
+            selected = currentDestination?.hasRoute<Portfolio>() == true ||
+                currentDestination?.hasRoute<TransactionHistory>() == true,
             onClick = { onNavigate(Portfolio) },
             icon = {
                 Icon(

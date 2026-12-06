@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal sealed interface SimulationStatus {
 
@@ -44,6 +46,7 @@ internal class SimulationViewModel(
     val state = _state.asStateFlow()
 
     private var request: Job? = null
+    private val activeRefresh = Mutex()
 
     init {
         workScope.launch {
@@ -70,14 +73,14 @@ internal class SimulationViewModel(
         return (current?.status as? SimulationStatus.Active)?.simulation
     }
 
-    suspend fun refreshActive(sessionId: String): Boolean {
-        if (activeSimulation(sessionId) == null) return false
+    suspend fun refreshActive(sessionId: String): Boolean = activeRefresh.withLock {
+        val requestedSimulation = activeSimulation(sessionId)?.id ?: return false
         val active = try {
             repository.getActive(sessionId)
         } catch (_: SimulationException) {
             return false
         } ?: return false
-        if (session.value != sessionId) return false
+        if (activeSimulation(sessionId)?.id != requestedSimulation) return false
         publish(sessionId, SimulationStatus.Active(active))
         return true
     }

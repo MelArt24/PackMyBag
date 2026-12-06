@@ -28,29 +28,45 @@ import java.math.BigDecimal
 internal fun TradeDialog(
     asset: QuotedAsset,
     side: TradeSide,
-    cashBalance: BigDecimal,
+    cashBalance: BigDecimal?,
     blocked: Boolean,
+    portfolio: PortfolioUiState,
+    onRefreshHoldings: () -> Unit,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
     var input by rememberSaveable(asset.asset.id.toString(), side.name) { mutableStateOf("") }
     val quantity = tradeQuantity(input, asset.asset.quantityStep)
     val estimate = quantity?.let { asset.estimatedAmount(it) }
+    val assetId = asset.asset.id.toString()
+    val sellLimit = portfolio.sellLimit(assetId)
+    val exceedsHolding = side == TradeSide.SELL && quantity != null && sellLimit != null && quantity > sellLimit
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(side.label, asset.asset.ticker)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.trade_cash_balance, formatUsd(cashBalance)))
+                Text(stringResource(R.string.trade_cash_balance, portfolioMoney(cashBalance)))
+                if (side == TradeSide.SELL) {
+                    val available = portfolio.availableQuantity(assetId)
+                    val availableText = available?.displayDecimal() ?: stringResource(R.string.portfolio_placeholder)
+                    Text(stringResource(R.string.trade_available_quantity, availableText))
+                    Text(stringResource(R.string.trade_holdings_estimate))
+                    if (portfolio.problem != null || portfolio.missing) PortfolioFeedback(portfolio)
+                    TextButton(onClick = onRefreshHoldings, enabled = !portfolio.loading) {
+                        Text(stringResource(if (portfolio.loading) R.string.portfolio_refreshing else R.string.portfolio_refresh))
+                    }
+                }
                 OutlinedTextField(
                     value = input,
                     onValueChange = { if (it.length <= 64) input = it },
                     label = { Text(stringResource(R.string.trade_quantity)) },
-                    isError = input.isNotEmpty() && quantity == null,
+                    isError = (input.isNotEmpty() && quantity == null) || exceedsHolding,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     supportingText = {
-                        Text(stringResource(R.string.trade_step, asset.asset.quantityStep.stripTrailingZeros().toPlainString()))
+                        if (exceedsHolding) Text(stringResource(R.string.trade_insufficient_holdings))
+                        else Text(stringResource(R.string.trade_step, asset.asset.quantityStep.displayDecimal()))
                     },
                 )
                 if (estimate != null) Text(stringResource(R.string.trade_estimate, formatUsd(estimate)))
@@ -58,7 +74,7 @@ internal fun TradeDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = !blocked && quantity != null && asset.canTrade, onClick = { onConfirm(input) }) {
+            TextButton(enabled = !blocked && quantity != null && !exceedsHolding && asset.canTrade, onClick = { onConfirm(input) }) {
                 Text(stringResource(R.string.trade_confirm))
             }
         },

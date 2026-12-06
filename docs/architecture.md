@@ -123,6 +123,26 @@ balance through the active simulation endpoint. A failed balance refresh
 leaves the previous balance in shared state and shows a warning alongside the
 successful receipt. The trade request is never repeated to refresh cash.
 
+#### Android portfolio and transaction history
+
+Home and Portfolio share an activity-scoped snapshot from
+[the portfolio endpoint](api.md#131-get-portfolio). Portfolio refreshes on
+entry, on demand, and every 30 seconds while its navigation entry is
+resumed. The app displays server valuations and marks stale quotes,
+unavailable values, and failed refreshes. Sell uses the latest known
+position for a preliminary quantity check and fetches the portfolio when
+the form opens. The backend validates the actual position at execution.
+
+History uses [the transactions endpoint](api.md#132-list-transactions) and
+shows the stored execution values. Load more requests the next 20 records.
+The app retains server ordering, deduplicates transaction IDs, and advances
+the offset by the number of rows received before deduplication. New trades
+from other sessions can shift offsets. Refresh starts over at offset zero.
+
+Confirmed executions and successful replays refresh the portfolio and
+restart any previously loaded history independently of the trade result.
+Session and simulation changes discard cached data and pending responses.
+
 ### 3.2 Backend Service
 
 **Status:** Under development.
@@ -514,7 +534,6 @@ Monitoring, backup policies, deployment automation, and infrastructure capacity 
 - Background jobs for portfolio snapshots and market-data updates.
 - Neon database backup, recovery, and connection management policies.
 - Monitoring, logging, and deployment automation.
-- Android architecture for future portfolio integration.
 
 These decisions must be documented when finalized rather than assumed in advance.
 

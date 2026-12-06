@@ -16,14 +16,20 @@ internal class TradingViewModel(
     simulation: SimulationViewModel,
     private val quotes: StateFlow<MarketQuotesState>,
     api: TradingApi,
+    private val investments: InvestmentState,
 ) : ViewModel() {
     private val repository = TradingRepository(
         simulation.session, api, simulation::activeSimulation, simulation::refreshActive, viewModelScope,
+        investments::tradeExecuted,
     )
     val state = repository.state
 
     fun submit(sessionId: String, asset: CatalogAsset, side: TradeSide, input: String): Boolean {
         val quantity = tradeQuantity(input, asset.quantityStep) ?: return false
+        if (side == TradeSide.SELL) {
+            val limit = investments.sellLimit(sessionId, asset.id.toString())
+            if (limit != null && quantity > limit) return false
+        }
         if (!quotes.value.withAsset(asset).canTrade) return false
         return repository.submit(sessionId, asset, side, quantity)
     }

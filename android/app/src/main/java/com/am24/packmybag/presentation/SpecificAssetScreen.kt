@@ -56,8 +56,10 @@ import java.math.BigDecimal
 internal fun SpecificAssetScreen(
     state: AssetLoad<QuotedAsset?>,
     assetId: String,
-    cashBalance: BigDecimal,
+    cashBalance: BigDecimal?,
     trade: TradeState?,
+    portfolio: PortfolioUiState,
+    onRefreshHoldings: () -> Unit,
     onSubmitTrade: (CatalogAsset, TradeSide, String) -> Boolean,
     onRetryTrade: () -> Unit,
     onDismissTrade: (String) -> Unit,
@@ -107,12 +109,15 @@ internal fun SpecificAssetScreen(
                 TradeFeedback(trade, onRetryTrade, { onDismissTrade(trade.request.clientRequestId) })
             }
         }
-        if (asset != null) AssetTradeBar(enabled = asset.canTrade && !tradeBlocked, onTrade = { tradeSide = it })
+        if (asset != null) AssetTradeBar(enabled = asset.canTrade && !tradeBlocked, onTrade = {
+            tradeSide = it
+            if (it == TradeSide.SELL) onRefreshHoldings()
+        })
     }
     val side = tradeSide
     if (asset != null && side != null) {
         TradeDialog(
-            asset, side, cashBalance, tradeBlocked,
+            asset, side, cashBalance, tradeBlocked, portfolio, onRefreshHoldings,
             onDismiss = { tradeSide = null },
             onConfirm = { input ->
                 if (onSubmitTrade(asset.asset, side, input)) tradeSide = null

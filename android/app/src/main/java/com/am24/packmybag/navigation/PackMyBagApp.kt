@@ -33,6 +33,8 @@ import kotlinx.coroutines.flow.StateFlow
 import com.am24.packmybag.R
 import com.am24.packmybag.presentation.ChooseSumToInvestScreen
 import com.am24.packmybag.presentation.TradingViewModel
+import com.am24.packmybag.presentation.InvestmentState
+import com.am24.packmybag.presentation.PortfolioScope
 import java.math.BigDecimal
 import com.am24.packmybag.presentation.auth.AuthUiState
 import com.am24.packmybag.presentation.auth.AuthViewModel
@@ -48,6 +50,7 @@ internal fun PackMyBagApp(
     auth: AuthViewModel,
     simulation: SimulationViewModel,
     trading: TradingViewModel,
+    investments: InvestmentState,
     catalog: AssetCatalogRepository,
     quotes: StateFlow<MarketQuotesState>,
 ) {
@@ -61,7 +64,7 @@ internal fun PackMyBagApp(
             DollarLoadingIndicator()
         }
         SessionStatus.SignedOut -> AuthNavigation(auth, ui)
-        SessionStatus.SignedIn -> SimulationGate(simulation, trading, catalog, quotes, ui, auth::signOut)
+        SessionStatus.SignedIn -> SimulationGate(simulation, trading, investments, catalog, quotes, ui, auth::signOut)
     }
     if (ui.busy) {
         Dialog(
@@ -80,6 +83,7 @@ internal fun PackMyBagApp(
 private fun SimulationGate(
     simulation: SimulationViewModel,
     trading: TradingViewModel,
+    investments: InvestmentState,
     catalog: AssetCatalogRepository,
     quotes: StateFlow<MarketQuotesState>,
     authState: AuthUiState,
@@ -108,10 +112,13 @@ private fun SimulationGate(
                     },
                 )
             }
-            is SimulationStatus.Active -> SignedInNavigation(
-                current.sessionId, simulation.session, catalog, quotes, trading,
-                status.simulation.cashBalanceUsd, authState, onSignOut,
-            )
+            is SimulationStatus.Active -> key(status.simulation.id) {
+                SignedInNavigation(
+                    PortfolioScope(current.sessionId, status.simulation.id),
+                    simulation.session, catalog, quotes, trading, investments,
+                    status.simulation.cashBalanceUsd, authState, onSignOut,
+                )
+            }
             is SimulationStatus.Failed -> Box(
                 Modifier.fillMaxSize().padding(24.dp),
                 contentAlignment = Alignment.Center,
@@ -183,11 +190,12 @@ private fun AuthNavigation(
 
 @Composable
 private fun SignedInNavigation(
-    sessionId: String,
+    owner: PortfolioScope,
     session: StateFlow<String?>,
     catalog: AssetCatalogRepository,
     quotes: StateFlow<MarketQuotesState>,
     trading: TradingViewModel,
+    investments: InvestmentState,
     cashBalance: BigDecimal,
     authState: AuthUiState,
     onSignOut: () -> Unit
@@ -213,11 +221,12 @@ private fun SignedInNavigation(
     ) { padding ->
         AppNavigation(
             navController = navController,
-            sessionId = sessionId,
+            owner = owner,
             session = session,
             catalog = catalog,
             quotes = quotes,
             trading = trading,
+            investments = investments,
             cashBalance = cashBalance,
             onNavigate = ::navigateTo,
             authState = authState,

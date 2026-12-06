@@ -97,7 +97,7 @@ The application provides:
 
 Portfolio history is stored using **daily end-of-day snapshots**.
 
-The planned portfolio and transaction-history screens use the user's active
+The portfolio and transaction-history screens use the user's active
 simulation. Portfolio total P&L compares current cash plus holdings value
 with initial cash. Each holding shows its own unrealized P&L.
 

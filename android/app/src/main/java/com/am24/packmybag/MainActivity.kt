@@ -9,8 +9,10 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.am24.packmybag.data.simulation.SimulationRepositoryImpl
+import com.am24.packmybag.data.portfolio.PortfolioApi
 import com.am24.packmybag.data.trading.TradingApi
 import com.am24.packmybag.presentation.TradingViewModel
+import com.am24.packmybag.presentation.PortfolioViewModel
 import com.am24.packmybag.presentation.auth.AuthViewModel
 import com.am24.packmybag.presentation.simulation.SimulationViewModel
 import com.am24.packmybag.presentation.simulation.SimulationStatus
@@ -37,6 +39,15 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    private val portfolioViewModel: PortfolioViewModel by viewModels {
+        viewModelFactory {
+            initializer {
+                PortfolioViewModel(
+                    simulationViewModel, PortfolioApi(dependencies.api.http, authRepository),
+                )
+            }
+        }
+    }
     private val tradingViewModel: TradingViewModel by viewModels {
         viewModelFactory {
             initializer {
@@ -44,6 +55,7 @@ class MainActivity : ComponentActivity() {
                     simulationViewModel,
                     dependencies.marketQuotes.state,
                     TradingApi(dependencies.api.http, authRepository),
+                    portfolioViewModel.investments,
                 )
             }
         }
@@ -60,7 +72,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             PackMyBagTheme {
                 PackMyBagApp(
-                    authViewModel, simulationViewModel, tradingViewModel,
+                    authViewModel, simulationViewModel, tradingViewModel, portfolioViewModel.investments,
                     dependencies.assetCatalog, dependencies.marketQuotes.state,
                 )
             }

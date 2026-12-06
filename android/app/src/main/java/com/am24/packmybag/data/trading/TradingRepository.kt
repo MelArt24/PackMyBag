@@ -39,6 +39,7 @@ internal class TradingRepository(
     private val activeSimulation: (String) -> Simulation?,
     private val refreshBalance: suspend (String) -> Boolean,
     private val scope: CoroutineScope,
+    private val onExecuted: (String, String) -> Unit = { _, _ -> },
 ) {
     private val mutableState = MutableStateFlow<TradeState?>(null)
     val state = mutableState.asStateFlow()
@@ -93,6 +94,7 @@ internal class TradingRepository(
                 is TradeResult.Executed -> {
                     val trade = result.trade
                     mutableState.value = attempt.copy(status = TradeStatus.Executed(trade, BalanceRefresh.Refreshing))
+                    onExecuted(sessionId, trade.simulationId)
                     val balance = if (refreshBalance(sessionId)) BalanceRefresh.Updated else BalanceRefresh.Failed
                     if (session.value == sessionId) {
                         mutableState.value = attempt.copy(status = TradeStatus.Executed(trade, balance))

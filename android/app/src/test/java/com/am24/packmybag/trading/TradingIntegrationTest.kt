@@ -14,6 +14,9 @@ import com.am24.packmybag.domain.AuthProblem
 import com.am24.packmybag.domain.CatalogAsset
 import com.am24.packmybag.domain.MarketQuote
 import com.am24.packmybag.domain.MarketQuotesState
+import com.am24.packmybag.domain.PortfolioException
+import com.am24.packmybag.domain.PortfolioProblem
+import com.am24.packmybag.domain.PortfolioRepository
 import com.am24.packmybag.domain.QuoteConnectionStatus
 import com.am24.packmybag.domain.QuoteSource
 import com.am24.packmybag.domain.QuoteStatus
@@ -24,6 +27,8 @@ import com.am24.packmybag.domain.SimulationProblem
 import com.am24.packmybag.domain.SimulationRepository
 import com.am24.packmybag.domain.TradingSessionStatus
 import com.am24.packmybag.presentation.estimatedAmount
+import com.am24.packmybag.presentation.InvestmentState
+import com.am24.packmybag.presentation.PortfolioScope
 import com.am24.packmybag.presentation.simulation.SimulationViewModel
 import com.am24.packmybag.presentation.tradeQuantity
 import com.am24.packmybag.presentation.withAsset
@@ -66,8 +71,22 @@ class TradingIntegrationTest {
         posts += owner to body
         respond(Json.decodeFromString<TradeRequest>(body))
     }
+    private val portfolioRequests = mutableListOf<String>()
+    private val investments = InvestmentState(
+        object : PortfolioRepository {
+            override suspend fun getPortfolio(sessionId: String): Nothing {
+                portfolioRequests.add(sessionId)
+                throw PortfolioException(PortfolioProblem.Connection)
+            }
+
+            override suspend fun getTransactions(sessionId: String, limit: Int, offset: Int) = null
+        },
+        scope,
+        currentOwner = { session.value?.let { PortfolioScope(it, active.id) } },
+    )
     private val repository = TradingRepository(
         session, api, simulation::activeSimulation, simulation::refreshActive, scope,
+        investments::tradeExecuted,
     )
 
     @After
@@ -93,6 +112,7 @@ class TradingIntegrationTest {
         assertEquals(TradeSide.SELL, (sell.status as TradeStatus.Executed).trade.side)
         assertEquals(precise, sell.status.trade.quantity)
         assertNotEquals(buy.request.clientRequestId, sell.request.clientRequestId)
+        assertEquals(listOf("first", "first"), portfolioRequests)
 
         for ((posted, request) in posts.zip(listOf(buy.request, sell.request))) {
             assertEquals("first", posted.first)
@@ -158,6 +178,7 @@ class TradingIntegrationTest {
         assertEquals(1, posts.size)
         gate.complete(Unit)
         assertEquals(TradeStatus.Uncertain, repository.state.value?.status)
+        assertTrue(portfolioRequests.isEmpty())
         assertFalse(repository.submit("first", asset, TradeSide.BUY, BigDecimal("0.125")))
         repository.dismiss("first", repository.state.value!!.request.clientRequestId)
         assertEquals(TradeStatus.Uncertain, repository.state.value?.status)
@@ -174,6 +195,8 @@ class TradingIntegrationTest {
         assertEquals(BalanceRefresh.Updated, (repository.state.value?.status as TradeStatus.Executed).balance)
         assertEquals(refreshed, simulation.activeSimulation("first"))
         assertEquals(listOf("first", "first"), simulationBackend.lookups)
+        assertEquals(listOf("first"), portfolioRequests)
+        assertEquals(PortfolioProblem.Connection, investments.state.value.portfolio.problem)
     }
 
     @Test
