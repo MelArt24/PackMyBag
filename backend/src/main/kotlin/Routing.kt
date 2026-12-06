@@ -30,6 +30,8 @@ import com.am24.simulation.simulationRoutes
 import com.am24.trading.TradingRepository
 import com.am24.trading.TradingService
 import com.am24.trading.tradingRoutes
+import com.am24.transactions.TransactionHistoryRepository
+import com.am24.transactions.transactionHistoryRoutes
 import io.ktor.server.application.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.get
@@ -55,6 +57,7 @@ fun Application.configureRouting() {
     val assetCatalog = AssetCatalogRepository(pool)
     val tradingService = TradingService(TradingRepository(pool), marketQuoteCache, stockLiquidityCache)
     val portfolioService = PortfolioService(PortfolioRepository(pool), marketQuoteCache)
+    val transactionHistory = TransactionHistoryRepository(pool)
 
     configureRoutes(loginService::login, refreshService::refresh, registrationService::register, logoutService::logout)
     routing {
@@ -63,6 +66,7 @@ fun Application.configureRouting() {
         assetCatalogRoutes(assetCatalog::listActive, assetCatalog::findActive)
         tradingRoutes(tradingService::execute)
         portfolioRoutes(portfolioService::findActivePortfolio)
+        transactionHistoryRoutes(transactionHistory::findActivePage)
     }
 }
 

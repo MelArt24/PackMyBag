@@ -151,7 +151,7 @@ internal class TradingTransaction(private val connection: Connection) {
 private const val executionColumns =
     "id, client_request_id, simulation_id, asset_id, side, quantity, unit_price_usd, gross_amount_usd, fee_usd, executed_at"
 
-private fun ResultSet.readExecution() = ExecutedTrade(
+internal fun ResultSet.readExecution() = ExecutedTrade(
     transactionId = getObject("id", UUID::class.java),
     clientRequestId = getObject("client_request_id", UUID::class.java),
     simulationId = getObject("simulation_id", UUID::class.java),

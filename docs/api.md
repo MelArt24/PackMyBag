@@ -30,7 +30,7 @@ planned endpoints are not available until implemented.
 | GET | [`/assets/{id}`](#112-get-asset) | Bearer access token | Implemented |
 | POST | [`/trades`](#12-execute-trade) | Bearer access token | Implemented |
 | GET | [`/portfolio`](#131-get-portfolio) | Bearer access token | Implemented |
-| GET | [`/transactions`](#132-list-transactions) | Bearer access token | Planned |
+| GET | [`/transactions`](#132-list-transactions) | Bearer access token | Implemented |
 | GET | [`/`](#9-development-endpoints) | None | Development |
 | GET | [`/json/kotlinx-serialization`](#9-development-endpoints) | None | Development |
 
@@ -727,7 +727,7 @@ Example 200 response:
 
 ### 13.2 List Transactions
 
-`GET /transactions` is planned.
+`GET /transactions` is implemented.
 
 `GET /transactions?limit=20&offset=0` returns an object with `simulationId`,
 integer `limit` and `offset`, and a `transactions` array. Each item contains
@@ -735,12 +735,78 @@ the immutable execution fields from [Execute Trade](#12-execute-trade)
 (`transactionId`, `clientRequestId`, `simulationId`, `assetId`, `side`,
 `quantity`, `unitPriceUsd`, `grossAmountUsd`, `feeUsd`, `executedAt`) and
 the associated catalog `ticker` and `name`. Metadata is current catalog
-data. Trades remain visible after an asset becomes inactive.
+data. Trades remain visible after an asset becomes inactive or a position is
+fully sold.
 
 The default limit is 20 and the accepted range is 1–100. The default
 offset is 0 and the accepted range is 0–2147483647. Query values must be
 single unsigned decimal integers within their ranges. Invalid pagination
 returns 400 with `{"error":"Invalid pagination","code":"INVALID_PAGINATION"}`.
 Rows are ordered by `executed_at DESC, id DESC` before applying the offset
-and limit. An offset past the end returns an empty array. New trades can
-shift later pages between requests.
+and limit. An offset past the end returns an empty array. Each response
+reflects one database snapshot. New trades can shift later pages between
+requests, and large offsets can be slower because PostgreSQL skips rows
+before returning the page.
+
+```json
+{
+  "simulationId": "11111111-1111-4111-8111-111111111111",
+  "limit": 20,
+  "offset": 0,
+  "transactions": [
+    {
+      "transactionId": "22222222-2222-4222-8222-222222222222",
+      "clientRequestId": "33333333-3333-4333-8333-333333333333",
+      "simulationId": "11111111-1111-4111-8111-111111111111",
+      "assetId": "44444444-4444-4444-8444-444444444444",
+      "ticker": "AAPL",
+      "name": "Apple Inc.",
+      "side": "SELL",
+      "quantity": "0.125000000000",
+      "unitPriceUsd": "200.0000000000",
+      "grossAmountUsd": "25.00",
+      "feeUsd": "0.00",
+      "executedAt": "2026-12-04T15:00:00.123456Z"
+    }
+  ]
+}
+```
+
+#### Postman verification
+
+1. Sign in via `POST /auth/login`, set the returned access token as the
+   Bearer token, and send `GET {{baseUrl}}/transactions`. With an active
+   simulation, expect 200, `Cache-Control: no-store`, and pagination `20/0`.
+2. Send `?limit=1&offset=0` and `?limit=1&offset=1` to inspect consecutive
+   entries. Use an offset beyond the history to check for an empty array.
+3. Send `?limit=1&limit=2` and expect 400 with `INVALID_PAGINATION`.
+   Remove the token and expect 401. Use a token from an account without
+   an active simulation and expect 404 with `Cache-Control: no-store`.
+
+#### PostgreSQL verification
+
+Use a disposable PostgreSQL database initialized with the project schema.
+Prepare two users with active simulations and a third without one. For
+the first user, seed a matching BUY and full SELL without a holdings row,
+set the asset inactive in the catalog, and give both trades the same
+`executed_at` but different transaction IDs. Give the second user's active
+simulation and the first user's archived simulation one trade each.
+Compare the first user's API response against this reference query in
+psql, after setting `user_id` to the first user's UUID.
+
+```sql
+SELECT t.*, a.ticker, a.name
+FROM simulation_runs s
+JOIN transactions t ON t.simulation_id = s.id
+JOIN assets a ON a.id = t.asset_id
+WHERE s.user_id = :'user_id'::uuid AND s.ended_at IS NULL
+ORDER BY t.executed_at DESC, t.id DESC;
+```
+
+Confirm both trades for the inactive asset appear in descending UUID
+order, with their stored amounts and no entries from other simulations.
+Check that `limit=1` with offsets 0, 1, and 2 returns the first trade,
+the second trade, and an empty array respectively. Sign in as the second
+user and verify that only their trade appears. Check 404 for the third
+user, then create an empty active simulation and check for 200 with an
+empty array.

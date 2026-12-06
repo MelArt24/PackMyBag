@@ -26,7 +26,7 @@ private val tradeFields = setOf("clientRequestId", "simulationId", "assetId", "s
 private val plainQuantity = Regex("[0-9]+(?:\\.[0-9]+)?")
 
 @Serializable
-private data class TradeResponse(
+internal data class TradeResponse(
     val transactionId: String,
     val clientRequestId: String,
     val simulationId: String,
@@ -111,7 +111,7 @@ private fun JsonObject.uuid(field: String): UUID? {
     }
 }
 
-private fun ExecutedTrade.toResponse() = TradeResponse(
+internal fun ExecutedTrade.toResponse() = TradeResponse(
     transactionId = transactionId.toString(),
     clientRequestId = clientRequestId.toString(),
     simulationId = simulationId.toString(),

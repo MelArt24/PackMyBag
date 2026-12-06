@@ -474,6 +474,11 @@ from `asset_quotes`. Holdings outside that coverage can remain unavailable.
 
 Historical portfolio performance is based on daily end-of-day snapshots.
 
+[`GET /transactions`](api.md#132-list-transactions) reads the authenticated
+user's active simulation and a page of its executions in one read-only
+SQL statement. It joins catalog metadata to the stored execution values
+independently of holdings, asset activity, and the market quote cache.
+
 ### 4.4 Simulation Reset
 
 1. The user requests a reset and selects a new starting balance.

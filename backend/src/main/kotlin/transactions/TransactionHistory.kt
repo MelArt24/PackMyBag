@@ -1,4 +1,4 @@
-package com.am24.portfolio
+package com.am24.transactions
 
 import com.am24.trading.ExecutedTrade
 import java.util.UUID
