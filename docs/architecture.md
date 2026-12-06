@@ -452,8 +452,8 @@ verification](database.md#trade-locking-and-idempotency).
 
 ### 4.3 Portfolio Retrieval
 
-The backend portfolio repository and valuation service are implemented.
-The HTTP routes and Android integration are planned.
+The backend exposes authenticated portfolio retrieval through
+[`GET /portfolio`](api.md#131-get-portfolio). Android integration is planned.
 
 1. Android requests the active portfolio on screen entry, after a successful
    trade, on manual refresh, and every 30 seconds while the screen is active.
@@ -463,7 +463,7 @@ The HTTP routes and Android integration are planned.
    states under the shared cache lock. Retrieval makes zero provider requests.
 4. The service applies the [portfolio rounding rules](database.md#live-portfolio-arithmetic)
    and produces the valuations described in the
-   [planned contract](api.md#13-portfolio-and-transaction-history-planned).
+   [portfolio response contract](api.md#131-get-portfolio).
 
 The cache retains last known prices on disconnection and marks them stale.
 During market closure, freshness still depends on age and connection

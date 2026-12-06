@@ -29,7 +29,7 @@ planned endpoints are not available until implemented.
 | GET | [`/assets`](#111-list-assets) | Bearer access token | Implemented |
 | GET | [`/assets/{id}`](#112-get-asset) | Bearer access token | Implemented |
 | POST | [`/trades`](#12-execute-trade) | Bearer access token | Implemented |
-| GET | [`/portfolio`](#131-get-portfolio) | Bearer access token | Planned |
+| GET | [`/portfolio`](#131-get-portfolio) | Bearer access token | Implemented |
 | GET | [`/transactions`](#132-list-transactions) | Bearer access token | Planned |
 | GET | [`/`](#9-development-endpoints) | None | Development |
 | GET | [`/json/kotlinx-serialization`](#9-development-endpoints) | None | Development |
@@ -624,7 +624,7 @@ human-readable `error` and a stable `code`. For example,
    an access token for another user for `404 SIMULATION_NOT_FOUND`, and
    remove authorization to verify `401`.
 
-## 13. Portfolio and Transaction History (Planned)
+## 13. Portfolio and Transaction History
 
 Both endpoints use a Bearer access token and have no request body. The
 backend selects the active simulation for the user identified by the token.
@@ -645,7 +645,7 @@ are present with JSON `null` when their value is unavailable.
 
 ### 13.1 Get Portfolio
 
-`GET /portfolio` returns the following fields.
+`GET /portfolio` is implemented and returns the following fields.
 
 | Field | Meaning |
 |---|---|
@@ -680,7 +680,54 @@ holdings array, `"0.00"` holdings value, and total value equal to cash.
 Each percentage is null when its denominator is zero. Quote availability
 affects valuation fields within the 200 response.
 
+Example 200 response:
+
+```json
+{
+  "simulationId": "7590a512-1613-48fd-9dee-e1ecc97cc46e",
+  "initialCashUsd": "10000.00",
+  "cashBalanceUsd": "9800.00",
+  "holdingsValueUsd": "210.00",
+  "totalValueUsd": "10010.00",
+  "totalPnlUsd": "10.00",
+  "totalPnlPct": "0.10",
+  "valuationStatus": "COMPLETE",
+  "valuedAt": "2026-12-04T15:00:01Z",
+  "holdings": [
+    {
+      "assetId": "d4d67712-cb27-4466-9222-6bc5096eaf81",
+      "ticker": "AAPL",
+      "name": "Apple Inc.",
+      "quantity": "1.000000000000",
+      "averageCostUsd": "200.0000000000",
+      "costBasisUsd": "200.00",
+      "currentPriceUsd": "210.0000000000",
+      "marketValueUsd": "210.00",
+      "unrealizedPnlUsd": "10.00",
+      "unrealizedPnlPct": "5.00",
+      "quotedAt": "2026-12-04T15:00:00Z",
+      "quoteStatus": "FRESH"
+    }
+  ]
+}
+```
+
+#### Verify in Postman
+
+1. Sign in with [Login](#42-login) and save the access token.
+2. Send `GET {{baseUrl}}/portfolio` with Bearer Token authorization. Use an
+   empty request body and no query parameters.
+3. For an account without an active simulation, check 404, the documented
+   error body, and `Cache-Control: no-store`. Create a simulation with
+   [Create Simulation](#53-create-simulation), then repeat the request.
+4. Check 200 and `Cache-Control: no-store`. A new simulation has empty
+   holdings. For an account with holdings, check the quote and valuation
+   statuses, including explicit nulls for unavailable values.
+5. Repeat with authorization disabled and check the 401 Bearer challenge.
+
 ### 13.2 List Transactions
+
+`GET /transactions` is planned.
 
 `GET /transactions?limit=20&offset=0` returns an object with `simulationId`,
 integer `limit` and `offset`, and a `transactions` array. Each item contains
