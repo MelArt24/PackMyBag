@@ -164,6 +164,7 @@ internal fun AppNavigation(
         }
         composable<Portfolio> { entry ->
             val portfolio = investmentState.takeIf { it.owner == owner }?.portfolio ?: PortfolioUiState()
+            val marketQuotes by quotes.collectAsStateWithLifecycle()
             LaunchedEffect(entry, owner) {
                 entry.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                     while (isActive) {
@@ -174,6 +175,7 @@ internal fun AppNavigation(
             }
             PortfolioScreen(
                 state = portfolio,
+                quotes = marketQuotes,
                 onRefresh = { investments.refreshPortfolio(owner) },
                 onHistory = { navController.navigate(TransactionHistory) { launchSingleTop = true } },
                 onNavigateToAsset = { navController.navigate(SpecificAsset(it)) },

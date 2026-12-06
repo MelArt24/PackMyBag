@@ -219,7 +219,7 @@
     <string name="portfolio_service">Could not load data. Try again.</string>
     <string name="portfolio_simulation_changed">The active simulation changed. Refresh to try again.</string>
     <string name="portfolio_placeholder">—</string>
-    <string name="portfolio_holdings_value">Holdings value: %1$s</string>
+    <string name="portfolio_us_dollars">US dollars</string>
     <string name="portfolio_pnl">Total P&amp;L: %1$s (%2$s)</string>
     <string name="portfolio_quantity">Quantity: %1$s</string>
     <string name="portfolio_average_cost">Average cost: %1$s</string>
