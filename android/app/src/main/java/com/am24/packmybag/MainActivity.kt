@@ -9,6 +9,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.am24.packmybag.data.simulation.SimulationRepositoryImpl
+import com.am24.packmybag.data.history.HistoricalDataApi
 import com.am24.packmybag.data.portfolio.PortfolioApi
 import com.am24.packmybag.data.trading.TradingApi
 import com.am24.packmybag.presentation.TradingViewModel
@@ -43,7 +44,9 @@ class MainActivity : ComponentActivity() {
         viewModelFactory {
             initializer {
                 PortfolioViewModel(
-                    simulationViewModel, PortfolioApi(dependencies.api.http, authRepository),
+                    simulationViewModel,
+                    PortfolioApi(dependencies.api.http, authRepository),
+                    HistoricalDataApi(dependencies.api.http, authRepository),
                 )
             }
         }

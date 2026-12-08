@@ -505,7 +505,7 @@ verification](database.md#trade-locking-and-idempotency).
 ### 4.3 Portfolio Retrieval
 
 The backend exposes authenticated portfolio retrieval through
-[`GET /portfolio`](api.md#131-get-portfolio). Android integration is planned.
+[`GET /portfolio`](api.md#131-get-portfolio). Android integration is implemented.
 
 1. Android requests the active portfolio on screen entry, after a successful
    trade, on manual refresh, and every 30 seconds while the screen is active.
@@ -559,6 +559,55 @@ and [snapshot persistence rules](database.md#26-portfolio-snapshots).
 user's active simulation and a page of its executions in one read-only
 SQL statement. It joins catalog metadata to the stored execution values
 independently of holdings, asset activity, and the market quote cache.
+
+### Android historical charts
+
+Android uses [Vico Compose 2.4.3](https://github.com/patrykandpatrick/vico/releases/tag/v2.4.3)
+for historical line charts and keeps the existing portfolio allocation
+chart. The version catalog pins Vico, which declares minSdk 23. The app keeps
+its existing SDK configuration. Core library desugaring supplies
+the Java Time APIs used by the charts on API 24 and 25.
+
+The asset details screen places Price history between the quote header
+and asset metadata. It loads `1D` by default and also offers `1W`, `1M`,
+and `1Y`. The portfolio screen places Portfolio performance above
+allocation, P&L, and holdings. It loads `1W` by default and also offers
+`1M`, `1Y`, and `ALL`. Both charts use the authenticated
+[history endpoints](api.md#14-historical-data) and the existing token
+refresh. The app keeps only the selected result for each chart in memory.
+Asset history refreshes on entry, asset or period changes, and user request.
+The portfolio chart also refreshes after a successful trade or replay.
+While Portfolio is resumed, the app checks for Kyiv date changes every
+30 seconds and refreshes stored history on rollover.
+
+Asset intraday observations use provider instants displayed in
+America/New_York. The 1D chart labels the actual exchange session date,
+including when the endpoint returns the prior session. Daily asset
+observations keep exchange calendar dates as date labels. Both charts
+space observations evenly by their response order. The distance between
+points therefore does not encode elapsed time. Intraday lines break
+between sessions and when a time gap exceeds the requested bar cadence.
+Daily asset charts connect available exchange sessions in provider order.
+Asset values use raw close, so splits and dividends may affect comparisons.
+
+Portfolio observations preserve the API order, including multiple
+observations on one Europe/Kyiv calendar date. Only consecutive complete
+daily snapshots are joined. Missing dates and unavailable totals break the
+line. Stale valuations are isolated amber points, and initial and live
+observations are isolated and identified in markers. The initial and live
+markers use their actual timestamps, while snapshots keep their stored
+calendar dates. The ordinary 30-second portfolio refresh can replace the
+live point when it has a newer server valuation timestamp on the same
+Kyiv date for the same simulation. The update copies the server total
+and valuation status, including an unavailable total. A new date needs a
+history refresh because it can change period membership. Chart coordinates
+use floating-point values at render time, while markers use decimal values.
+
+Temporary request failures can display the last successful matching result
+with an outdated message. Retry is available manually after any server
+cooldown. The chart shares the history endpoints' provider coverage and
+snapshot availability. WebSocket data continues to drive the existing quote
+header and trading UI.
 
 ### 4.4 Simulation Reset
 

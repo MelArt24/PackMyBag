@@ -65,6 +65,7 @@ internal fun SpecificAssetScreen(
     onDismissTrade: (String) -> Unit,
     onRetry: () -> Unit,
     onNavigateBack: () -> Unit,
+    priceHistory: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val asset = (state as? AssetLoad.Ready)?.value
@@ -101,6 +102,7 @@ internal fun SpecificAssetScreen(
                         Text(stringResource(R.string.asset_catalog_not_found))
                     } else {
                         AssetQuoteHeader(state.value)
+                        priceHistory()
                         AssetMetadataCard(state.value.asset)
                     }
                 }

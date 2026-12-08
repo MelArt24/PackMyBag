@@ -8,6 +8,15 @@ import com.am24.packmybag.domain.PortfolioException
 import com.am24.packmybag.domain.PortfolioProblem
 import com.am24.packmybag.domain.PortfolioRepository
 import com.am24.packmybag.presentation.simulation.SimulationViewModel
+import com.am24.packmybag.domain.AssetHistory
+import com.am24.packmybag.domain.HistoricalDataRepository
+import com.am24.packmybag.domain.HistoryException
+import com.am24.packmybag.domain.HistoryProblem
+import com.am24.packmybag.domain.PortfolioHistory
+import com.am24.packmybag.presentation.history.AssetHistoryKey
+import com.am24.packmybag.presentation.history.ChartHistoryLoader
+import com.am24.packmybag.presentation.history.PortfolioHistoryKey
+import com.am24.packmybag.presentation.history.withLivePortfolio
 import java.math.BigDecimal
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -56,6 +65,7 @@ internal data class InvestmentUiState(
 internal class PortfolioViewModel(
     simulation: SimulationViewModel,
     repository: PortfolioRepository,
+    historicalData: HistoricalDataRepository,
 ) : ViewModel() {
     val investments = InvestmentState(
         repository, viewModelScope,
@@ -64,6 +74,7 @@ internal class PortfolioViewModel(
                 simulation.activeSimulation(sessionId)?.let { PortfolioScope(sessionId, it.id) }
             }
         },
+        historicalData = historicalData,
         onSimulationChanged = { simulation.refreshActive(it.sessionId) },
     )
 
@@ -80,10 +91,27 @@ internal class InvestmentState(
     private val repository: PortfolioRepository,
     private val scope: CoroutineScope,
     private val currentOwner: () -> PortfolioScope?,
+    historicalData: HistoricalDataRepository? = null,
     private val onSimulationChanged: suspend (PortfolioScope) -> Unit = {},
 ) {
     private val mutableState = MutableStateFlow(InvestmentUiState())
     val state = mutableState.asStateFlow()
+    val assetChart = ChartHistoryLoader<AssetHistoryKey, AssetHistory>(scope, { currentOwner() == it.owner }) { key ->
+        val api = historicalData ?: throw HistoryException(HistoryProblem.Service)
+        api.assetHistory(key.owner.sessionId, key.assetId, key.period)
+    }
+    val portfolioChart = ChartHistoryLoader<PortfolioHistoryKey, PortfolioHistory>(scope, { currentOwner() == it.owner }) { key ->
+        val api = historicalData ?: throw HistoryException(HistoryProblem.Service)
+        val result = api.portfolioHistory(key.owner.sessionId, key.period)
+        currentCoroutineContext().ensureActive()
+        if (result.simulationId != key.owner.simulationId && currentOwner() == key.owner) {
+            scope.launch { onSimulationChanged(key.owner) }
+            throw HistoryException(HistoryProblem.SimulationChanged)
+        }
+        val currentPortfolio = state.value.takeIf { it.owner == key.owner }
+            ?.portfolio?.takeUnless { it.needsRefresh }?.portfolio
+        result.withLivePortfolio(currentPortfolio)
+    }
     private val portfolioLock = Mutex()
     private val historyLock = Mutex()
     private var portfolioJob: Job? = null
@@ -93,6 +121,7 @@ internal class InvestmentState(
     fun syncOwner() {
         val owner = currentOwner()
         if (state.value.owner == owner) return
+        assetChart.clear()
         clearRequests()
         historyRequested = false
         mutableState.value = InvestmentUiState(owner)
@@ -111,7 +140,12 @@ internal class InvestmentState(
                     when {
                         portfolio == null -> invalidateSimulation(owner, missing = true)
                         portfolio.simulationId != owner.simulationId -> invalidateSimulation(owner, missing = false)
-                        else -> updatePortfolio(PortfolioUiState(portfolio))
+                        else -> {
+                            updatePortfolio(PortfolioUiState(portfolio))
+                            portfolioChart.state.value.key?.takeIf { it.owner == owner }?.let { key ->
+                                portfolioChart.updateData(key) { it.withLivePortfolio(portfolio) }
+                            }
+                        }
                     }
                 } catch (failure: PortfolioException) {
                     currentCoroutineContext().ensureActive()
@@ -174,6 +208,9 @@ internal class InvestmentState(
         updatePortfolio(state.value.portfolio.copy(loading = false, needsRefresh = true))
         refreshPortfolio(owner)
         if (historyRequested) refreshHistory(owner)
+        portfolioChart.state.value.key?.takeIf { it.owner == owner }?.let {
+            portfolioChart.refresh(it, invalidate = true)
+        }
     }
 
     fun sellLimit(sessionId: String, assetId: String): BigDecimal? {
@@ -199,6 +236,7 @@ internal class InvestmentState(
     }
 
     private fun clearRequests() {
+        portfolioChart.clear()
         portfolioJob?.cancel()
         historyJob?.cancel()
     }

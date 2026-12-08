@@ -6,7 +6,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 
-internal data class HttpResponse(val status: Int, val body: String)
+internal data class HttpResponse(val status: Int, val body: String, val retryAfter: String? = null)
 
 internal class ApiHttpClient(
     private val baseUrl: String,
@@ -44,7 +44,7 @@ internal class ApiHttpClient(
                     val stream = if (status >= 400) connection.errorStream else connection.inputStream
                     stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
                 } else ""
-                return HttpResponse(status, response)
+                return HttpResponse(status, response, connection.getHeaderField("Retry-After"))
             } finally {
                 connection.disconnect()
             }

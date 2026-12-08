@@ -95,7 +95,7 @@ The application provides:
 - Transaction history.
 - Historical portfolio performance.
 
-Portfolio history will use **daily end-of-day snapshots**.
+Portfolio history uses **daily end-of-day snapshots**.
 
 The portfolio and transaction-history screens use the user's active
 simulation. Portfolio total P&L compares current cash plus holdings value
@@ -107,7 +107,7 @@ show cash, quantities, acquisition costs, and the values of other holdings.
 Aggregate valuation and total P&L are unavailable in that case. An empty
 portfolio is fully valued at its cash balance.
 
-Android asset and portfolio charts are planned as line charts using Vico.
+Android asset and portfolio history use Vico line charts.
 Asset charts offer `1D`, `1W`, `1M`, and `1Y` for regular US equity
 sessions using Tiingo Raw Close. Raw Close does not adjust for dividends
 or stock splits. The backend provides asset history through an authenticated

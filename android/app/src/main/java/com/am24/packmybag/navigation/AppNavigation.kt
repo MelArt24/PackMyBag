@@ -3,6 +3,10 @@ package com.am24.packmybag.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -18,6 +22,14 @@ import androidx.navigation.compose.composable
 import com.am24.packmybag.domain.AssetCatalogRepository
 import com.am24.packmybag.domain.MarketQuotesState
 import com.am24.packmybag.domain.PortfolioProblem
+import com.am24.packmybag.domain.AssetPeriod
+import com.am24.packmybag.domain.PortfolioPeriod
+import com.am24.packmybag.presentation.history.AssetHistoryKey
+import com.am24.packmybag.presentation.history.PortfolioHistoryKey
+import com.am24.packmybag.presentation.history.HistoricalLineChart
+import com.am24.packmybag.presentation.history.kyivDate
+import com.am24.packmybag.presentation.history.toChart
+import java.time.Instant
 import com.am24.packmybag.presentation.AssetCatalogViewModel
 import com.am24.packmybag.presentation.AssetCategory
 import com.am24.packmybag.presentation.AssetDetailsViewModel
@@ -143,7 +155,31 @@ internal fun AppNavigation(
             val state by model.state.collectAsStateWithLifecycle()
             val trade by trading.state.collectAsStateWithLifecycle()
             val portfolio = investmentState.takeIf { it.owner == owner }?.portfolio ?: PortfolioUiState()
+            var period by rememberSaveable(route.id) { mutableStateOf(AssetPeriod.DAY) }
+            val request = AssetHistoryKey(owner, route.id, period)
+            val chartState by investments.assetChart.state.collectAsStateWithLifecycle()
+            val chart = chartState.forKey(request)
+            LaunchedEffect(backStackEntry, request) {
+                backStackEntry.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    investments.syncOwner()
+                    investments.assetChart.refresh(request)
+                }
+            }
             SpecificAssetScreen(
+                priceHistory = {
+                    HistoricalLineChart(
+                        title = "Price history",
+                        periods = AssetPeriod.entries,
+                        selected = period,
+                        periodLabel = { it.wire },
+                        onSelect = { period = it },
+                        data = remember(chart.data) { chart.data?.toChart() },
+                        loading = chart.loading,
+                        problem = chart.problem,
+                        retryAt = chart.retryAt,
+                        onRefresh = { investments.assetChart.refresh(request) },
+                    )
+                },
                 state = state,
                 assetId = route.id,
                 cashBalance = when {
@@ -173,10 +209,48 @@ internal fun AppNavigation(
                     }
                 }
             }
+            var period by rememberSaveable { mutableStateOf(PortfolioPeriod.WEEK) }
+            val request = PortfolioHistoryKey(owner, period)
+            val chartState by investments.portfolioChart.state.collectAsStateWithLifecycle()
+            val chart = chartState.forKey(request)
+            LaunchedEffect(entry, request) {
+                entry.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    investments.syncOwner()
+                    var date = Instant.now().kyivDate()
+                    investments.portfolioChart.refresh(request)
+                    while (isActive) {
+                        delay(30_000)
+                        val currentDate = Instant.now().kyivDate()
+                        if (currentDate != date) {
+                            date = currentDate
+                            investments.portfolioChart.refresh(request, invalidate = true)
+                        }
+                    }
+                }
+            }
             PortfolioScreen(
+                performanceHistory = {
+                    if (!portfolio.missing && portfolio.problem != PortfolioProblem.SimulationChanged) {
+                        HistoricalLineChart(
+                            title = "Portfolio performance",
+                            periods = PortfolioPeriod.entries,
+                            selected = period,
+                            periodLabel = { it.wire },
+                            onSelect = { period = it },
+                            data = remember(chart.data) { chart.data?.toChart() },
+                            loading = chart.loading,
+                            problem = chart.problem,
+                            retryAt = chart.retryAt,
+                            onRefresh = { investments.portfolioChart.refresh(request) },
+                        )
+                    }
+                },
                 state = portfolio,
                 quotes = marketQuotes,
-                onRefresh = { investments.refreshPortfolio(owner) },
+                onRefresh = {
+                    investments.refreshPortfolio(owner)
+                    investments.portfolioChart.refresh(request)
+                },
                 onHistory = { navController.navigate(TransactionHistory) { launchSingleTop = true } },
                 onNavigateToAsset = { navController.navigate(SpecificAsset(it)) },
             )

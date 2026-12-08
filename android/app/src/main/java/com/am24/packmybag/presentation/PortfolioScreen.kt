@@ -58,6 +58,7 @@ internal fun PortfolioScreen(
     onRefresh: () -> Unit,
     onHistory: () -> Unit,
     onNavigateToAsset: (String) -> Unit,
+    performanceHistory: @Composable () -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -74,6 +75,7 @@ internal fun PortfolioScreen(
             }
             PortfolioFeedback(state)
         }
+        item { performanceHistory() }
         val portfolio = state.portfolio
         if (portfolio != null) {
             item { PortfolioAllocation(portfolio) }
