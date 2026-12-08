@@ -17,6 +17,7 @@ import com.am24.marketdata.runtime.configureMarketQuoteStream
 import com.am24.marketdata.stream.marketQuoteStreamRoutes
 import com.am24.portfolio.PortfolioRepository
 import com.am24.portfolio.PortfolioService
+import com.am24.portfolio.configurePortfolioSnapshots
 import com.am24.portfolio.portfolioRoutes
 import com.am24.refresh.RefreshRepository
 import com.am24.refresh.RefreshService
@@ -47,6 +48,7 @@ fun Application.configureRouting() {
     configureSecurity(accessTokens)
     val pool = createDatabasePool()
     configureMarketData(pool)
+    configurePortfolioSnapshots(pool)
     val quoteStream = configureMarketQuoteStream(pool)
     val repository = RegistrationRepository(pool)
     val registrationService = RegistrationService(repository)

@@ -1,5 +1,6 @@
 package com.am24.portfolio
 
+import java.sql.ResultSet
 import java.util.UUID
 import javax.sql.DataSource
 
@@ -24,17 +25,22 @@ internal class PortfolioRepository(private val dataSource: DataSource) {
                 val cashBalance = rows.getBigDecimal("cash_balance_usd")
                 val positions = buildList {
                     do {
-                        val assetId = rows.getObject("asset_id", UUID::class.java) ?: continue
-                        add(
-                            PortfolioPosition(
-                                assetId, rows.getString("ticker"), rows.getString("name"),
-                                rows.getBigDecimal("quantity"), rows.getBigDecimal("average_cost_usd"),
-                            )
-                        )
+                        rows.readPortfolioPosition()?.let { add(it) }
                     } while (rows.next())
                 }
                 PortfolioState(simulationId, initialCash, cashBalance, positions)
             }
         }
     }
+}
+
+internal fun ResultSet.readPortfolioPosition(): PortfolioPosition? {
+    val assetId = getObject("asset_id", UUID::class.java) ?: return null
+    return PortfolioPosition(
+        assetId,
+        getString("ticker"),
+        getString("name"),
+        getBigDecimal("quantity"),
+        getBigDecimal("average_cost_usd"),
+    )
 }

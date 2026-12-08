@@ -116,9 +116,12 @@ The authenticated asset history route remains planned.
 Portfolio charts offer `1W`, `1M`, `1Y`, and `ALL`. They combine
 stored daily snapshots, the initial simulation balance when in range, and the
 live portfolio valuation. Each observation identifies its origin. Dates with
-missing snapshots and unavailable valuations leave gaps. The planned job
-runs daily at 23:59 Europe/Kyiv, including weekends and holidays. The snapshot
-job and portfolio history route remain planned. See the
+missing snapshots and unavailable valuations leave gaps. The backend job
+runs daily at 23:59 Europe/Kyiv, including weekends and holidays. It records
+cash and values holdings using the shared quote cache. Stale quotes are
+labeled. If any holding has no usable quote, aggregate values are unavailable
+and cash is still recorded. A missed execution during downtime leaves a gap.
+The portfolio history route remains planned. See the
 [history contracts](api.md#14-historical-data-planned).
 
 ## 5. Achievements & Progression

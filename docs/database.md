@@ -201,9 +201,8 @@ for that holding and the portfolio aggregates. The live status names match
 
 **Table:** `portfolio_snapshots`
 
-The existing schema supports one end-of-day portfolio valuation per
-simulation and calendar date. Automatic generation and chart retrieval are
-planned.
+The backend stores one end-of-day portfolio valuation per simulation and
+calendar date. Chart retrieval remains planned.
 
 | Column | Purpose |
 |---|---|
@@ -219,18 +218,54 @@ The composite primary key `(simulation_id, snapshot_date)` prevents duplicate da
 
 Supported valuation statuses:
 
-- `COMPLETE` — valuation completed.
-- `STALE_QUOTES` — valuation contains outdated quotes.
-- `UNAVAILABLE` — reliable portfolio valuation is unavailable.
+- `COMPLETE` means every holding has a fresh usable quote, or the portfolio is empty.
+- `STALE_QUOTES` means every holding has a usable quote and at least one is stale.
+- `UNAVAILABLE` means at least one holding has no usable quote. The row retains
+  the actual cash balance and stores null for holdings value and total value.
 
-The planned job records one snapshot for each active simulation at 23:59
-`Europe/Kyiv`, including weekends and holidays. Inserts preserve an
-existing row for the same simulation and date. Missed snapshots stay missing.
-The job is automatic and has no manual Gradle command. Initial and live
+The automatic job runs at 23:59 `Europe/Kyiv`, including weekends and holidays.
+One statement captures active simulations, cash, and holdings from the same
+PostgreSQL statement snapshot, including empty portfolios and holdings in
+inactive assets. Quote and database captures occur separately during the
+scheduled minute. Trading can change the live portfolio after that database
+capture.
+
+Each insert uses a separate transaction and the simulation row's existing
+`SELECT ... FOR UPDATE` lock. It rechecks eligibility under the lock and
+holds it through commit, so archival either makes the insert skip or follows
+the committed insert. `ON CONFLICT DO NOTHING` preserves the first row for the
+same simulation and date. `recorded_at` is the database insertion time and can
+be after midnight when the underlying capture finished in time.
+Missed snapshots stay missing. Initial and live
 chart observations are computed for reads and never stored as snapshots.
 Historical simulations and their snapshots are preserved.
 
 A simulation reset does not create an additional intraday portfolio snapshot. Its closing valuation is stored separately in `simulation_runs` and `holdings`.
+
+#### Manual PostgreSQL verification
+
+Use a disposable PostgreSQL database with the current schema. Seed active
+simulations with an empty portfolio and with a holding in an inactive asset,
+plus an archived simulation. Invoke the job in a debugger with a clock fixed
+inside the scheduled minute or observe a scheduled execution.
+
+1. Query `portfolio_snapshots` for the execution date. Verify both active
+   simulations have a row, the archived simulation has none, and the
+   inactive asset's holding participates in valuation. Verify empty holdings
+   are worth zero and an unavailable holding produces null aggregate values.
+2. Attempt direct inserts in a transaction with an invalid status, non-null
+   totals for `UNAVAILABLE`, and inconsistent totals for `COMPLETE`.
+   Expect the valuation check to reject each case. Roll back between cases.
+3. Run the job again with the same date and changed inputs. Compare the
+   complete rows, including `recorded_at`. The original rows should remain.
+4. Use a second connection to lock an active simulation row with
+   `SELECT ... FOR UPDATE`. Start the job and confirm its insert waits.
+   Update `ended_at` and commit in the second connection. Confirm the waiting
+   insert skips that run. With the lock order reversed, archival waits for
+   the insert transaction to finish.
+5. Commit a trade through the normal backend path while the job captures
+   portfolios. Check that the captured cash and quantity correspond to the
+   same side of the trade commit.
 
 ### 2.7 Authentication Sessions and Refresh Tokens
 

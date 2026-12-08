@@ -525,9 +525,27 @@ from `asset_quotes`. Holdings outside that coverage can remain unavailable.
 The planned portfolio history service combines stored daily valuations with
 the simulation's initial cash and the current portfolio valuation. It will
 reuse the portfolio valuation statuses and treat unavailable totals as
-chart gaps. The planned automatic job records one immutable daily snapshot
-per active simulation at 23:59 Europe/Kyiv, every calendar day. Missed dates
-remain gaps. See the [portfolio history contract](api.md#142-get-portfolio-history-planned)
+chart gaps. The backend runs the daily portfolio snapshot job at 23:59
+Europe/Kyiv every calendar day, including weekends and holidays. One
+application-scoped coroutine starts on Ktor's ApplicationStarted event and
+is cancelled on ApplicationStopping. It runs dates sequentially and
+recomputes the next local execution using Java Time and Kyiv time-zone rules.
+An in-flight JDBC operation can finish during cancellation.
+
+Startup or a delayed wake-up within the scheduled minute can run that
+day's job. Once midnight passes, a missed execution is skipped.
+The run fixes the Kyiv date and captures the database state and shared
+in-memory quotes during that minute, with one quote evaluation instant.
+If capture finishes after midnight, the job discards it. If capture finishes
+in time, writes may finish after midnight with the original date. A missed
+or failed snapshot leaves a gap and the scheduler continues on future dates.
+
+Snapshot valuation uses the same pricing and rounding rules as the live
+portfolio, without a trading-session requirement. The quote cache limits
+coverage, particularly after a restart and for assets outside market
+synchronization. Each backend replica runs its own scheduler. The database
+keeps the first successful insert for each simulation and date.
+See the [portfolio history contract](api.md#142-get-portfolio-history-planned)
 and [snapshot persistence rules](database.md#26-portfolio-snapshots).
 
 [`GET /transactions`](api.md#132-list-transactions) reads the authenticated
