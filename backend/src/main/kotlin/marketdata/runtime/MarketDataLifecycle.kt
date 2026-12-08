@@ -1,6 +1,8 @@
 package com.am24.marketdata.runtime
 
+import com.am24.assets.AssetCatalogRepository
 import com.am24.marketdata.StockQuoteBootstrap
+import com.am24.marketdata.history.HistoricalPriceService
 import com.am24.marketdata.liquidity.StockLiquidityRefresh
 import com.am24.marketdata.liquidity.stockLiquidityCache
 import com.am24.marketdata.persistence.MarketDataRepository
@@ -14,14 +16,21 @@ import io.ktor.server.application.ApplicationStopping
 import io.ktor.server.application.log
 import io.ktor.util.AttributeKey
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import javax.sql.DataSource
 import kotlin.time.Duration.Companion.minutes
 
 private val marketDataLifecycle = AttributeKey<Unit>("MarketDataLifecycle")
+internal val historicalPriceServiceKey = AttributeKey<HistoricalPriceService>("HistoricalPriceService")
 
 internal fun Application.configureMarketData(dataSource: DataSource) {
     val configured = environment.config.propertyOrNull("marketData.refreshIntervalMinutes")?.getString()
@@ -35,15 +44,37 @@ internal fun Application.configureMarketData(dataSource: DataSource) {
             TiingoClient().use { rest ->
                 val repository = MarketDataRepository(dataSource)
                 val bootstrap = StockQuoteBootstrap(repository, rest)
-                coroutineScope {
-                    launch {
-                        StockLiquidityRefresh(
-                            repository::listLiquidityStocks, rest::getDailyVolumes, stockLiquidityCache,
+                val catalog = AssetCatalogRepository(dataSource)
+                val lookupJob = SupervisorJob(currentCoroutineContext()[Job])
+                val lookupScope = CoroutineScope(lookupJob + Dispatchers.IO)
+                val lookupPermits = Semaphore(10)
+                val history = HistoricalPriceService(
+                    findActiveAsset = { id ->
+                        // JDBC may finish after a request deadline. Keep that work bounded and lifecycle-owned.
+                        val lookup = lookupScope.async { lookupPermits.withPermit { catalog.findActive(id) } }
+                        try {
+                            lookup.await()
+                        } finally {
+                            lookup.cancel()
+                        }
+                    },
+                    fetchPrices = rest::getHistoricalPrices,
+                )
+                attributes.put(historicalPriceServiceKey, history)
+                try {
+                    coroutineScope {
+                        launch {
+                            StockLiquidityRefresh(
+                                repository::listLiquidityStocks, rest::getDailyVolumes, stockLiquidityCache,
+                            ).run()
+                        }
+                        MarketDataSynchronization(
+                            bootstrap, marketQuoteCache, TiingoWebSocketClient()::streamPrices, minutes.minutes,
                         ).run()
                     }
-                    MarketDataSynchronization(
-                        bootstrap, marketQuoteCache, TiingoWebSocketClient()::streamPrices, minutes.minutes,
-                    ).run()
+                } finally {
+                    attributes.remove(historicalPriceServiceKey)
+                    lookupJob.cancel()
                 }
             }
         } catch (_: TiingoException) {

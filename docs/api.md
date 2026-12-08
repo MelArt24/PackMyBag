@@ -810,3 +810,134 @@ the second trade, and an empty array respectively. Sign in as the second
 user and verify that only their trade appears. Check 404 for the third
 user, then create an empty active simulation and check for 200 with an
 empty array.
+
+## 14. Historical Data (Planned)
+
+Both routes require a Bearer access token and have no request body. The
+`period` query parameter is required, case-sensitive, and accepted once.
+Successful responses are JSON and use `Cache-Control: no-store`.
+IDs are UUID strings. Timestamps use UTC ISO 8601 with a trailing `Z`
+and optional fractional seconds, such as `2026-12-04T14:30:00Z`.
+Dates use the ISO 8601 calendar date format `YYYY-MM-DD`.
+Financial values are plain decimal strings without exponent notation.
+
+### 14.1 Get Asset Price History (Planned)
+
+`GET /assets/{assetId}/history?period=1D`
+
+The asset must be an active USD asset of type `STOCK` on NASDAQ or NYSE.
+
+| Period | Tiingo API | `interval` | Server cache TTL |
+|---|---|---|---|
+| `1D` | Intraday | `5min` | 5 minutes |
+| `1W` | Intraday | `60min` | 60 minutes |
+| `1M` | EOD | `daily` | 24 hours |
+| `1Y` | EOD | `daily` | 24 hours |
+
+Use the exchange calendar in `America/New_York`. The opening boundary is
+inclusive and the closing boundary is exclusive for intraday observations
+(09:30 to 16:00 Eastern, or 13:00 on scheduled shortened sessions).
+Weekends and exchange holidays have no observations.
+
+- `1D` selects today's session once it opens, including after it closes.
+  Before open and on nontrading days, it selects the most recent completed
+  session. The selected session changes at its opening instant.
+- `1W` includes today and the six preceding Eastern calendar dates.
+- `1M` and `1Y` start just after the date one calendar month or year
+  before today, respectively. Calendar subtraction clamps the day to the
+  last day of the target month when needed. The inclusive end is the most
+  recent session whose scheduled close has passed, including today once it
+  closes. Only observations already available from the provider are included.
+
+All periods use Tiingo's `close` field. Raw Close does not adjust for
+dividends or stock splits. Intraday observations preserve the provider
+instant without assigning bucket-start or bucket-end semantics. EOD
+observations use the provider's date label as the exchange session date.
+The midnight component of an EOD record carries no execution-time meaning.
+
+| Response field | Wire representation |
+|---|---|
+| `assetId`, `ticker` | UUID string and catalog ticker string |
+| `period`, `interval` | Strings from the period table |
+| `priceBasis`, `source` | `"RAW_CLOSE"`, `"TIINGO"` |
+| `fetchedAt` | UTC timestamp of the successful provider fetch, retained on cache hits |
+| `points` | Chronological array of intraday or daily objects |
+
+Each intraday point has exactly `timestamp` and `priceUsd`, for example
+`{"timestamp":"2026-12-04T14:30:00Z","priceUsd":"275.1200000000"}`.
+Each daily point has exactly `sessionDate` and `priceUsd`, for example
+`{"sessionDate":"2026-12-04","priceUsd":"278.4500000000"}`.
+Prices have 10 fractional digits. Invalid observations, observations outside the
+window or session, and future observations are excluded. Identical observations
+collapse into one. A coordinate with differing valid raw prices is omitted.
+Missing bars and dates are left as gaps.
+
+| Status | Code | Meaning |
+|---|---|---|
+| 200 | | Available history. `points: []` is valid when there are no usable observations. |
+| 400 | `INVALID_ASSET_ID` | The path value is not a UUID. |
+| 400 | `INVALID_PERIOD` | The period is missing, repeated, or unsupported. |
+| 401 | | Bearer challenge for missing, invalid, or expired credentials. |
+| 404 | `ASSET_NOT_FOUND` | The asset is unknown or inactive. |
+| 422 | `UNSUPPORTED_ASSET` | The active asset is outside supported markets, types, or currencies. |
+| 503 | `CALENDAR_UNAVAILABLE` | The requested window cannot be resolved using the supported calendar. |
+| 503 | `HISTORY_PROVIDER_UNAVAILABLE` | Tiingo is unavailable, returned an unexpected status or response, or is unconfigured. |
+| 503 | `HISTORY_RATE_LIMITED` | Tiingo returned 429. Include `Retry-After` in whole seconds when known. |
+| 503 | `HISTORY_TIMEOUT` | The interactive deadline expired or the window changed while the request was in flight. |
+| 503 | `HISTORY_BUSY` | The service has reached its concurrent cache-load capacity. |
+| 500 | | Standard server error response. |
+
+Named errors return `{"code":"CALENDAR_UNAVAILABLE","error":"Trading calendar unavailable"}`
+with the applicable code and a human-readable error message. Shared quota
+waiting counts toward the interactive deadline. Upstream failures and
+expired cached data cannot produce a successful empty response.
+
+### 14.2 Get Portfolio History (Planned)
+
+`GET /portfolio/history?period=1M`
+
+The backend selects the authenticated user's active simulation. Periods are
+`1W`, `1M`, `1Y`, and `ALL`. Evaluate dates in `Europe/Kyiv` using
+the same instant as the live valuation. For `1W`, include today and the
+previous six calendar dates. For `1M` and `1Y`, include dates after the
+date one calendar month or year before today through today, inclusive.
+`ALL` starts on the simulation's local start date. Never include dates
+before the active simulation started.
+
+| Response field | Wire representation |
+|---|---|
+| `simulationId` | Active simulation UUID string |
+| `period` | Requested period string |
+| `points` | Chronological array of `INITIAL`, `HISTORICAL`, and `LIVE` objects |
+
+| `type` | Temporal field | Value and status |
+|---|---|---|
+| `INITIAL` | `timestamp`, simulation start instant | Starting balance, `COMPLETE`. Include once when the start is in range. |
+| `HISTORICAL` | `snapshotDate`, stored Kyiv calendar date | Stored daily total and valuation status. Include only actual stored snapshots. |
+| `LIVE` | `timestamp`, current valuation instant | Current portfolio total and valuation status, evaluated once for the response. |
+
+Every point has `type`, `totalValueUsd` (two fractional digits or JSON null),
+and `valuationStatus` (`COMPLETE`, `STALE_QUOTES`, or `UNAVAILABLE`),
+plus its one temporal field. An unavailable valuation carries JSON null
+and creates a chart gap. Dates with missing snapshots contribute no point.
+Within the same local date, order the initial point first, the historical
+point second, and the live point last. Keep distinct observations on the
+same date. Initial and live observations are constructed for the response.
+
+```json
+{
+  "simulationId": "7590a512-1613-48fd-9dee-e1ecc97cc46e",
+  "period": "1M",
+  "points": [
+    {"type":"INITIAL","timestamp":"2026-12-01T09:00:00Z","totalValueUsd":"10000.00","valuationStatus":"COMPLETE"},
+    {"type":"HISTORICAL","snapshotDate":"2026-12-05","totalValueUsd":"10010.00","valuationStatus":"STALE_QUOTES"},
+    {"type":"LIVE","timestamp":"2026-12-08T13:15:00Z","totalValueUsd":null,"valuationStatus":"UNAVAILABLE"}
+  ]
+}
+```
+
+Return 200 for available history, including when no daily snapshots exist.
+Return 400 with `INVALID_PERIOD` using the error envelope above for a
+missing, repeated, or unsupported period. Return the Bearer challenge on
+401, `{"error":"Active simulation not found"}` on 404, and the standard
+server error on 500. Use `Cache-Control: no-store` for 200 and 404.

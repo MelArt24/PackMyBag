@@ -25,10 +25,12 @@ internal class TradingSessionPolicy(private val clock: Clock = Clock.systemUTC()
     }
 
     fun sessionOn(date: LocalDate): RegularSession? {
-        if (date !in firstCalendarDate..lastCalendarDate || date.dayOfWeek in weekend || date in holidays) return null
+        if (!covers(date) || date.dayOfWeek in weekend || date in holidays) return null
         val close = if (date in earlyClosures) earlyClose else regularClose
         return RegularSession(date, date.atTime(opening).atZone(exchangeZone), date.atTime(close).atZone(exchangeZone))
     }
+
+    fun covers(date: LocalDate): Boolean = date in firstCalendarDate..lastCalendarDate
 
     fun sessionAtOrAfter(date: LocalDate): RegularSession? {
         var candidate = date
@@ -65,6 +67,8 @@ internal class TradingSessionPolicy(private val clock: Clock = Clock.systemUTC()
         private val weekend = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
 
         private val holidays = setOf(
+            LocalDate.of(2025, 11, 27),
+            LocalDate.of(2025, 12, 25),
             LocalDate.of(2026, 1, 1),
             LocalDate.of(2026, 1, 19),
             LocalDate.of(2026, 2, 16),
@@ -88,6 +92,8 @@ internal class TradingSessionPolicy(private val clock: Clock = Clock.systemUTC()
         )
 
         private val earlyClosures = setOf(
+            LocalDate.of(2025, 11, 28),
+            LocalDate.of(2025, 12, 24),
             LocalDate.of(2026, 11, 27),
             LocalDate.of(2026, 12, 24),
             LocalDate.of(2027, 11, 26),

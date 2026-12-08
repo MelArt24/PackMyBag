@@ -327,8 +327,38 @@ stops, discards per-session queues, and cancels its sampling job. Ktor
 closes the WebSocket connections. See [API Reference](api.md#6-market-quote-stream)
 for the wire protocol.
 
-Historical market data access and cryptocurrency provider selection
-remain planned.
+### Historical equity prices
+
+`HistoricalPriceService` resolves active assets through the catalog and
+releases the database connection before requesting Tiingo data. It uses the
+same regular-session policy as market data and trading. Historical session
+dates are covered from November 1, 2025 through December 31, 2027. Trading
+eligibility continues to use 2026 and 2027. Requests that need dates outside
+historical coverage fail explicitly. The 2025 holiday and early-close dates
+follow the [published NYSE schedule](https://ir.theice.com/press/news-details/2024/NYSE-Group-Announces-2025-2026-and-2027-Holiday-and-Early-Closings-Calendar/default.aspx).
+
+History uses the application-scoped `TiingoClient` created by the market data
+lifecycle. Intraday uses the [consolidated prices endpoint](https://www.tiingo.com/documentation/equity-realtime-stock-data)
+with `startDate`, `endDate`, and `resampleFreq`. Daily uses the
+[EOD prices endpoint](https://www.tiingo.com/documentation/end-of-day)
+with `startDate` and `endDate`. Both use Raw Close. The same request
+gate accounts for quotes, ADTV, and history using the existing request spacing,
+rolling quota, and upstream 429 cooldowns. History waits at most 12 seconds
+for its interactive operation, including quota wait and HTTP, and issues no
+automatic provider retries. An upstream 429 applies the shared cooldown.
+The lifecycle owns the history service and its client through shutdown.
+
+The in-memory history cache uses the asset ID, ticker, period, and inclusive
+date window. It shares a single in-flight fetch per key and retains up to
+256 successful results with least-recently-used eviction. Up to 256 distinct
+loads can be in flight. TTL starts at fetch completion. Expired entries and
+superseded windows for the requested asset and period are removed on access. Provider
+failures are retriable by a subsequent request. EOD data can be published
+after session close, so a daily series fetched soon after close may lack the
+latest date until refresh. See the [API contract](api.md#141-get-asset-price-history-planned)
+for period boundaries, intervals, and TTLs.
+
+The HTTP history routes and cryptocurrency provider selection remain planned.
 
 ## 4. Core Data Flows
 
@@ -492,7 +522,13 @@ A restart clears in-memory prices. The runtime repopulates the cache through
 market synchronization for supported active stocks, without loading prices
 from `asset_quotes`. Holdings outside that coverage can remain unavailable.
 
-Historical portfolio performance is based on daily end-of-day snapshots.
+The planned portfolio history service combines stored daily valuations with
+the simulation's initial cash and the current portfolio valuation. It will
+reuse the portfolio valuation statuses and treat unavailable totals as
+chart gaps. The planned automatic job records one immutable daily snapshot
+per active simulation at 23:59 Europe/Kyiv, every calendar day. Missed dates
+remain gaps. See the [portfolio history contract](api.md#142-get-portfolio-history-planned)
+and [snapshot persistence rules](database.md#26-portfolio-snapshots).
 
 [`GET /transactions`](api.md#132-list-transactions) reads the authenticated
 user's active simulation and a page of its executions in one read-only

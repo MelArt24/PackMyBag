@@ -105,7 +105,8 @@ existing `NUMERIC(24,10)` and `NUMERIC(12,6)` column scales. The percentage
 and change basis are both null when no valid basis is available. Timestamp
 comparisons use the microsecond resolution of PostgreSQL `TIMESTAMPTZ`.
 
-Historical asset-price storage is not part of the current schema.
+Historical asset prices use a process-local, temporary cache and are never
+written to PostgreSQL by the MVP history service.
 
 ### 2.4 Holdings
 
@@ -200,7 +201,9 @@ for that holding and the portfolio aggregates. The live status names match
 
 **Table:** `portfolio_snapshots`
 
-Stores one end-of-day portfolio valuation per simulation and calendar date.
+The existing schema supports one end-of-day portfolio valuation per
+simulation and calendar date. Automatic generation and chart retrieval are
+planned.
 
 | Column | Purpose |
 |---|---|
@@ -220,7 +223,12 @@ Supported valuation statuses:
 - `STALE_QUOTES` — valuation contains outdated quotes.
 - `UNAVAILABLE` — reliable portfolio valuation is unavailable.
 
-Snapshot dates follow the `Europe/Kyiv` calendar.
+The planned job records one snapshot for each active simulation at 23:59
+`Europe/Kyiv`, including weekends and holidays. Inserts preserve an
+existing row for the same simulation and date. Missed snapshots stay missing.
+The job is automatic and has no manual Gradle command. Initial and live
+chart observations are computed for reads and never stored as snapshots.
+Historical simulations and their snapshots are preserved.
 
 A simulation reset does not create an additional intraday portfolio snapshot. Its closing valuation is stored separately in `simulation_runs` and `holdings`.
 
@@ -426,7 +434,6 @@ User XP and achievements are not reset.
 - Database migration tooling and versioning.
 - Neon connection pooling and connection limits.
 - Backup and recovery policies.
-- Daily snapshot scheduling and retry behavior.
 - Historical asset-price storage, if required later.
 - Detailed account deletion and data retention policies.
 - Expired authentication session and refresh token cleanup scheduling.

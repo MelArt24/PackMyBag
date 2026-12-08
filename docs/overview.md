@@ -95,7 +95,7 @@ The application provides:
 - Transaction history.
 - Historical portfolio performance.
 
-Portfolio history is stored using **daily end-of-day snapshots**.
+Portfolio history will use **daily end-of-day snapshots**.
 
 The portfolio and transaction-history screens use the user's active
 simulation. Portfolio total P&L compares current cash plus holdings value
@@ -107,16 +107,19 @@ show cash, quantities, acquisition costs, and the values of other holdings.
 Aggregate valuation and total P&L are unavailable in that case. An empty
 portfolio is fully valued at its cash balance.
 
-Intraday portfolio-value snapshots are not required.
+Android asset and portfolio charts are planned as line charts using Vico.
+Asset charts offer `1D`, `1W`, `1M`, and `1Y` for regular US equity
+sessions using Tiingo Raw Close. Raw Close does not adjust for dividends
+or stock splits. The backend service and cache are available internally.
+The authenticated asset history route remains planned.
 
-Asset price charts are planned for the following periods:
-
-- 1 day
-- 1 week
-- 1 month
-- 1 year
-
-Portfolio-level historical charts must use the available daily snapshots rather than imply intraday portfolio history.
+Portfolio charts offer `1W`, `1M`, `1Y`, and `ALL`. They combine
+stored daily snapshots, the initial simulation balance when in range, and the
+live portfolio valuation. Each observation identifies its origin. Dates with
+missing snapshots and unavailable valuations leave gaps. The planned job
+runs daily at 23:59 Europe/Kyiv, including weekends and holidays. The snapshot
+job and portfolio history route remain planned. See the
+[history contracts](api.md#14-historical-data-planned).
 
 ## 5. Achievements & Progression
 

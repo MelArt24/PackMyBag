@@ -1,6 +1,9 @@
 package com.am24.marketdata.tiingo
 
 import com.am24.marketdata.MarketQuote
+import com.am24.marketdata.history.HistoricalPricePoint
+import com.am24.marketdata.history.HistoryInterval
+import com.am24.marketdata.history.HistoryWindow
 import com.am24.marketdata.quotes.InitialStockQuote
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
@@ -74,10 +77,29 @@ class TiingoClient internal constructor(
     }
 
     internal suspend fun getDailyVolumes(ticker: String, start: LocalDate, end: LocalDate): List<DailyStockVolume> {
-        val symbol = normalizeTiingoTicker(ticker)
-        require(symbol.isNotEmpty() && symbol != "." && symbol != ".." && '/' !in symbol && ',' !in symbol)
+        val symbol = historyTicker(ticker)
         return decodeDailyStockVolumes(request(listOf("tiingo", "daily", symbol, "prices"),
             mapOf("startDate" to start.toString(), "endDate" to end.toString())))
+    }
+
+    internal suspend fun getHistoricalPrices(
+        ticker: String,
+        interval: HistoryInterval,
+        window: HistoryWindow,
+    ): List<HistoricalPricePoint> {
+        val symbol = historyTicker(ticker)
+        val parameters = mutableMapOf("startDate" to window.start.toString(), "endDate" to window.end.toString())
+        val path = if (interval == HistoryInterval.DAILY) {
+            listOf("tiingo", "daily", symbol, "prices")
+        } else {
+            parameters["resampleFreq"] = interval.wireValue
+            listOf("tiingo", "equity", "intraday", symbol, "prices")
+        }
+        return decodeHistoricalPrices(request(path, parameters), interval)
+    }
+
+    private fun historyTicker(ticker: String): String = normalizeTiingoTicker(ticker).also { symbol ->
+        require(symbol.isNotEmpty() && symbol != "." && symbol != ".." && '/' !in symbol && ',' !in symbol)
     }
 
     private suspend fun requestQuotes(tickerSegment: String): String =
