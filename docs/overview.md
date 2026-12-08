@@ -110,8 +110,8 @@ portfolio is fully valued at its cash balance.
 Android asset and portfolio charts are planned as line charts using Vico.
 Asset charts offer `1D`, `1W`, `1M`, and `1Y` for regular US equity
 sessions using Tiingo Raw Close. Raw Close does not adjust for dividends
-or stock splits. The backend service and cache are available internally.
-The authenticated asset history route remains planned.
+or stock splits. The backend provides asset history through an authenticated
+REST endpoint.
 
 Portfolio charts offer `1W`, `1M`, `1Y`, and `ALL`. They combine
 stored daily snapshots, the initial simulation balance when in range, and the
@@ -121,8 +121,8 @@ runs daily at 23:59 Europe/Kyiv, including weekends and holidays. It records
 cash and values holdings using the shared quote cache. Stale quotes are
 labeled. If any holding has no usable quote, aggregate values are unavailable
 and cash is still recorded. A missed execution during downtime leaves a gap.
-The portfolio history route remains planned. See the
-[history contracts](api.md#14-historical-data-planned).
+The backend provides portfolio history through an authenticated REST
+endpoint. See the [history contracts](api.md#14-historical-data).
 
 ## 5. Achievements & Progression
 

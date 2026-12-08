@@ -20,7 +20,11 @@ internal data class PortfolioState(
     val positions: List<PortfolioPosition>,
 )
 
-internal enum class ValuationStatus { COMPLETE, STALE_QUOTES, UNAVAILABLE }
+internal enum class ValuationStatus {
+    COMPLETE,
+    STALE_QUOTES,
+    UNAVAILABLE
+}
 
 internal data class PortfolioHolding(
     val position: PortfolioPosition,

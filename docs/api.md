@@ -28,8 +28,10 @@ planned endpoints are not available until implemented.
 | GET (WebSocket) | [`/market/quotes/stream`](#6-market-quote-stream) | Bearer access token | Implemented |
 | GET | [`/assets`](#111-list-assets) | Bearer access token | Implemented |
 | GET | [`/assets/{id}`](#112-get-asset) | Bearer access token | Implemented |
+| GET | [`/assets/{assetId}/history`](#141-get-asset-price-history) | Bearer access token | Implemented |
 | POST | [`/trades`](#12-execute-trade) | Bearer access token | Implemented |
 | GET | [`/portfolio`](#131-get-portfolio) | Bearer access token | Implemented |
+| GET | [`/portfolio/history`](#142-get-portfolio-history) | Bearer access token | Implemented |
 | GET | [`/transactions`](#132-list-transactions) | Bearer access token | Implemented |
 | GET | [`/`](#9-development-endpoints) | None | Development |
 | GET | [`/json/kotlinx-serialization`](#9-development-endpoints) | None | Development |
@@ -811,7 +813,7 @@ user and verify that only their trade appears. Check 404 for the third
 user, then create an empty active simulation and check for 200 with an
 empty array.
 
-## 14. Historical Data (Planned)
+## 14. Historical Data
 
 Both routes require a Bearer access token and have no request body. The
 `period` query parameter is required, case-sensitive, and accepted once.
@@ -821,7 +823,7 @@ and optional fractional seconds, such as `2026-12-04T14:30:00Z`.
 Dates use the ISO 8601 calendar date format `YYYY-MM-DD`.
 Financial values are plain decimal strings without exponent notation.
 
-### 14.1 Get Asset Price History (Planned)
+### 14.1 Get Asset Price History
 
 `GET /assets/{assetId}/history?period=1D`
 
@@ -872,6 +874,32 @@ window or session, and future observations are excluded. Identical observations
 collapse into one. A coordinate with differing valid raw prices is omitted.
 Missing bars and dates are left as gaps.
 
+```json
+{
+  "assetId": "607b2939-a462-4ec6-80b1-77917fcc9ecb",
+  "ticker": "AAPL",
+  "period": "1D",
+  "interval": "5min",
+  "priceBasis": "RAW_CLOSE",
+  "source": "TIINGO",
+  "fetchedAt": "2026-12-04T15:00:00Z",
+  "points": [{"timestamp":"2026-12-04T14:30:00Z","priceUsd":"275.1200000000"}]
+}
+```
+
+```json
+{
+  "assetId": "607b2939-a462-4ec6-80b1-77917fcc9ecb",
+  "ticker": "AAPL",
+  "period": "1M",
+  "interval": "daily",
+  "priceBasis": "RAW_CLOSE",
+  "source": "TIINGO",
+  "fetchedAt": "2026-12-05T13:15:00Z",
+  "points": [{"sessionDate":"2026-12-04","priceUsd":"278.4500000000"}]
+}
+```
+
 | Status | Code | Meaning |
 |---|---|---|
 | 200 | | Available history. `points: []` is valid when there are no usable observations. |
@@ -892,7 +920,7 @@ with the applicable code and a human-readable error message. Shared quota
 waiting counts toward the interactive deadline. Upstream failures and
 expired cached data cannot produce a successful empty response.
 
-### 14.2 Get Portfolio History (Planned)
+### 14.2 Get Portfolio History
 
 `GET /portfolio/history?period=1M`
 
@@ -941,3 +969,42 @@ Return 400 with `INVALID_PERIOD` using the error envelope above for a
 missing, repeated, or unsupported period. Return the Bearer challenge on
 401, `{"error":"Active simulation not found"}` on 404, and the standard
 server error on 500. Use `Cache-Control: no-store` for 200 and 404.
+
+#### Postman verification
+
+1. Start the backend with the test PostgreSQL configuration and a Tiingo
+   token. Log in and select **Bearer Token** in Postman, using the returned
+   access token. Set `baseUrl` to the backend URL.
+2. Get a supported stock UUID from `GET {{baseUrl}}/assets`. Send
+   `GET {{baseUrl}}/assets/{{assetId}}/history?period=1D` and repeat with
+   `1W`, `1M`, and `1Y` using a date within calendar coverage. Verify
+   `Cache-Control: no-store`, chronological prices with ten decimal places,
+   and the temporal field appropriate to each interval. Repeat within the
+   cache TTL and period window to check that `fetchedAt` is reused.
+3. Send `GET {{baseUrl}}/portfolio/history?period=1M` before creating a
+   simulation and verify the 404 body and `no-store`. Create a simulation
+   and repeat for `1W`, `1M`, `1Y`, and `ALL`. A new cash-only simulation
+   returns `INITIAL` and `LIVE` with the same value. For a simulation with
+   stored snapshots, check dates, values, valuation statuses, and explicit
+   nulls against PostgreSQL.
+4. Omit the token to verify 401 on both routes. With a token, omit the period,
+   send `period=1w`, or send two `period` keys to verify `INVALID_PERIOD`.
+   On the asset route also check an invalid UUID and a valid unknown UUID.
+
+#### PostgreSQL verification
+
+Use a disposable PostgreSQL database with two users, an active simulation
+for each, and snapshots inside and outside the requested date range. Check
+that only the authenticated user's active simulation contributes points.
+Compare historical points to `portfolio_snapshots` ordered by
+`snapshot_date`, including a missing date and an unavailable valuation.
+
+To verify isolation, pause the backend in a debugger after the active state
+query has returned and before the snapshot query. In another connection,
+commit a trade or insert an in-range snapshot for that run. Resume the
+request. Its live valuation uses the earlier cash and holdings, and its
+historical points exclude the newly inserted snapshot. A subsequent history
+request sees the committed state. With fixtures that archive the run and
+create a replacement in one transaction, repeat the paused read and verify
+that each response uses only one simulation ID and its observations. Check
+that the reads create no rows in `portfolio_snapshots`.

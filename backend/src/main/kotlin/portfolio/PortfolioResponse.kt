@@ -65,5 +65,5 @@ private fun PortfolioHolding.toResponse() = PortfolioHoldingResponse(
     quoteStatus = quoteStatus.name,
 )
 
-private fun BigDecimal.toDecimalString(scale: Int): String =
+internal fun BigDecimal.toDecimalString(scale: Int): String =
     setScale(scale, RoundingMode.UNNECESSARY).toPlainString()

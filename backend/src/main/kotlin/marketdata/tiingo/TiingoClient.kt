@@ -125,7 +125,7 @@ class TiingoClient internal constructor(
                     429 -> throw TiingoException(
                         "Tiingo rate limit exceeded (HTTP 429)",
                         retryable = true,
-                        retryAfter = response.headers[HttpHeaders.RetryAfter].retryAfter() ?: 60.seconds,
+                        retryAfter = response.headers[HttpHeaders.RetryAfter].retryAfter(),
                         rateLimited = true,
                     )
                     408 -> throw TiingoException("Tiingo request timed out (HTTP 408)", retryable = true)

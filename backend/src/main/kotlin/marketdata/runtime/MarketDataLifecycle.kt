@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
@@ -40,45 +41,50 @@ internal fun Application.configureMarketData(dataSource: DataSource) {
     }
 
     installMarketDataSynchronization {
-        try {
-            TiingoClient().use { rest ->
-                val repository = MarketDataRepository(dataSource)
-                val bootstrap = StockQuoteBootstrap(repository, rest)
-                val catalog = AssetCatalogRepository(dataSource)
-                val lookupJob = SupervisorJob(currentCoroutineContext()[Job])
-                val lookupScope = CoroutineScope(lookupJob + Dispatchers.IO)
-                val lookupPermits = Semaphore(10)
-                val history = HistoricalPriceService(
-                    findActiveAsset = { id ->
-                        // JDBC may finish after a request deadline. Keep that work bounded and lifecycle-owned.
-                        val lookup = lookupScope.async { lookupPermits.withPermit { catalog.findActive(id) } }
-                        try {
-                            lookup.await()
-                        } finally {
-                            lookup.cancel()
-                        }
-                    },
-                    fetchPrices = rest::getHistoricalPrices,
-                )
-                attributes.put(historicalPriceServiceKey, history)
-                try {
-                    coroutineScope {
-                        launch {
-                            StockLiquidityRefresh(
-                                repository::listLiquidityStocks, rest::getDailyVolumes, stockLiquidityCache,
-                            ).run()
-                        }
-                        MarketDataSynchronization(
-                            bootstrap, marketQuoteCache, TiingoWebSocketClient()::streamPrices, minutes.minutes,
-                        ).run()
-                    }
-                } finally {
-                    attributes.remove(historicalPriceServiceKey)
-                    lookupJob.cancel()
-                }
-            }
+        val client = try {
+            TiingoClient()
         } catch (_: TiingoException) {
             log.warn("Market data synchronization could not start. Check TIINGO_API_TOKEN.")
+            null
+        }
+        client.use { rest ->
+            val repository = MarketDataRepository(dataSource)
+            val catalog = AssetCatalogRepository(dataSource)
+            val lookupJob = SupervisorJob(currentCoroutineContext()[Job])
+            val lookupScope = CoroutineScope(lookupJob + Dispatchers.IO)
+            val lookupPermits = Semaphore(10)
+            val history = HistoricalPriceService(
+                findActiveAsset = { id ->
+                    // JDBC may finish after a request deadline. Keep that work bounded and lifecycle-owned.
+                    val lookup = lookupScope.async { lookupPermits.withPermit { catalog.findActive(id) } }
+                    try {
+                        lookup.await()
+                    } finally {
+                        lookup.cancel()
+                    }
+                },
+                fetchPrices = { ticker, interval, window ->
+                    if (rest == null) throw TiingoException("Tiingo is not configured")
+                    rest.getHistoricalPrices(ticker, interval, window)
+                },
+            )
+            attributes.put(historicalPriceServiceKey, history)
+            try {
+                if (rest == null) awaitCancellation()
+                coroutineScope {
+                    launch {
+                        StockLiquidityRefresh(
+                            repository::listLiquidityStocks, rest::getDailyVolumes, stockLiquidityCache,
+                        ).run()
+                    }
+                    MarketDataSynchronization(
+                        StockQuoteBootstrap(repository, rest), marketQuoteCache, TiingoWebSocketClient()::streamPrices, minutes.minutes,
+                    ).run()
+                }
+            } finally {
+                attributes.remove(historicalPriceServiceKey)
+                lookupJob.cancel()
+            }
         }
     }
 }

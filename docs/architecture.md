@@ -355,10 +355,12 @@ loads can be in flight. TTL starts at fetch completion. Expired entries and
 superseded windows for the requested asset and period are removed on access. Provider
 failures are retriable by a subsequent request. EOD data can be published
 after session close, so a daily series fetched soon after close may lack the
-latest date until refresh. See the [API contract](api.md#141-get-asset-price-history-planned)
-for period boundaries, intervals, and TTLs.
+latest date until refresh. The authenticated asset history route delegates
+to this application-scoped service. See the
+[API contract](api.md#141-get-asset-price-history) for boundaries, intervals,
+and TTLs.
 
-The HTTP history routes and cryptocurrency provider selection remain planned.
+Cryptocurrency provider selection remains planned.
 
 ## 4. Core Data Flows
 
@@ -522,10 +524,15 @@ A restart clears in-memory prices. The runtime repopulates the cache through
 market synchronization for supported active stocks, without loading prices
 from `asset_quotes`. Holdings outside that coverage can remain unavailable.
 
-The planned portfolio history service combines stored daily valuations with
-the simulation's initial cash and the current portfolio valuation. It will
-reuse the portfolio valuation statuses and treat unavailable totals as
-chart gaps. The backend runs the daily portfolio snapshot job at 23:59
+The portfolio history service reads the authenticated user's active
+simulation, cash, holdings, and date-filtered daily snapshots in a read-only
+PostgreSQL `REPEATABLE READ` transaction. Both queries see the same database
+snapshot. The service evaluates shared in-memory quotes once using the same
+instant for the Kyiv date range and live valuation. It combines the stored
+daily valuations with the simulation's initial cash and live valuation.
+Unavailable totals remain chart gaps.
+
+The backend runs the daily portfolio snapshot job at 23:59
 Europe/Kyiv every calendar day, including weekends and holidays. One
 application-scoped coroutine starts on Ktor's ApplicationStarted event and
 is cancelled on ApplicationStopping. It runs dates sequentially and
@@ -545,7 +552,7 @@ portfolio, without a trading-session requirement. The quote cache limits
 coverage, particularly after a restart and for assets outside market
 synchronization. Each backend replica runs its own scheduler. The database
 keeps the first successful insert for each simulation and date.
-See the [portfolio history contract](api.md#142-get-portfolio-history-planned)
+See the [portfolio history contract](api.md#142-get-portfolio-history)
 and [snapshot persistence rules](database.md#26-portfolio-snapshots).
 
 [`GET /transactions`](api.md#132-list-transactions) reads the authenticated

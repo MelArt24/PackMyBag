@@ -5,6 +5,7 @@ import java.math.BigDecimal
 import java.sql.Connection
 import java.sql.PreparedStatement
 import java.sql.ResultSet
+import java.time.OffsetDateTime
 import java.util.UUID
 import javax.sql.DataSource
 import kotlin.test.Test
@@ -20,6 +21,7 @@ class PortfolioRepositoryTest {
         "simulation_id" to simulationId,
         "initial_cash_usd" to BigDecimal("500.00"),
         "cash_balance_usd" to BigDecimal("470.00"),
+        "started_at" to OffsetDateTime.parse("2026-12-01T09:00:00Z"),
     )
 
     @Test

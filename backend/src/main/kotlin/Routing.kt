@@ -10,15 +10,21 @@ import com.am24.login.loginRoutes
 import com.am24.logout.LogoutRepository
 import com.am24.logout.LogoutService
 import com.am24.logout.logoutRoutes
+import com.am24.marketdata.history.HistoricalPriceException
+import com.am24.marketdata.history.HistoryFailure
+import com.am24.marketdata.history.assetHistoryRoutes
 import com.am24.marketdata.liquidity.stockLiquidityCache
 import com.am24.marketdata.quotes.marketQuoteCache
 import com.am24.marketdata.runtime.configureMarketData
 import com.am24.marketdata.runtime.configureMarketQuoteStream
+import com.am24.marketdata.runtime.historicalPriceServiceKey
 import com.am24.marketdata.stream.marketQuoteStreamRoutes
 import com.am24.portfolio.PortfolioRepository
+import com.am24.portfolio.PortfolioHistoryService
 import com.am24.portfolio.PortfolioService
 import com.am24.portfolio.configurePortfolioSnapshots
 import com.am24.portfolio.portfolioRoutes
+import com.am24.portfolio.portfolioHistoryRoutes
 import com.am24.refresh.RefreshRepository
 import com.am24.refresh.RefreshService
 import com.am24.refresh.refreshRoutes
@@ -58,7 +64,9 @@ fun Application.configureRouting() {
     val simulationService = SimulationService(SimulationRepository(pool))
     val assetCatalog = AssetCatalogRepository(pool)
     val tradingService = TradingService(TradingRepository(pool), marketQuoteCache, stockLiquidityCache)
-    val portfolioService = PortfolioService(PortfolioRepository(pool), marketQuoteCache)
+    val portfolioRepository = PortfolioRepository(pool)
+    val portfolioService = PortfolioService(portfolioRepository, marketQuoteCache)
+    val portfolioHistory = PortfolioHistoryService(portfolioRepository::readActiveHistory, marketQuoteCache)
     val transactionHistory = TransactionHistoryRepository(pool)
 
     configureRoutes(loginService::login, refreshService::refresh, registrationService::register, logoutService::logout)
@@ -66,8 +74,14 @@ fun Application.configureRouting() {
         simulationRoutes(simulationService::findActive, simulationService::create)
         marketQuoteStreamRoutes(quoteStream)
         assetCatalogRoutes(assetCatalog::listActive, assetCatalog::findActive)
+        assetHistoryRoutes { id, period ->
+            val service = attributes.getOrNull(historicalPriceServiceKey)
+                ?: throw HistoricalPriceException(HistoryFailure.HISTORY_PROVIDER_UNAVAILABLE)
+            service.getHistory(id, period)
+        }
         tradingRoutes(tradingService::execute)
         portfolioRoutes(portfolioService::findActivePortfolio)
+        portfolioHistoryRoutes(portfolioHistory::findHistory)
         transactionHistoryRoutes(transactionHistory::findActivePage)
     }
 }

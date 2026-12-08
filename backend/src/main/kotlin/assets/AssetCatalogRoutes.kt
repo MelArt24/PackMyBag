@@ -59,7 +59,7 @@ internal fun Route.assetCatalogRoutes(
     }
 }
 
-private fun parseAssetId(value: String): UUID? = try {
+internal fun parseAssetId(value: String): UUID? = try {
     UUID.fromString(value).takeIf { it.toString().equals(value, ignoreCase = true) }
 } catch (_: IllegalArgumentException) {
     null
