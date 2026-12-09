@@ -617,6 +617,52 @@ header and trading UI.
 4. User progression remains unchanged.
 5. Previous simulations remain accessible in read-only mode.
 
+### 4.5 Account Progression
+
+The achievement engine evaluates server-side facts and passes eligible codes
+to the progression repository. PostgreSQL supplies catalog IDs, active flags,
+and rewards. Unlocks and XP belong to the account.
+
+| Trigger | Conditions evaluated |
+|---|---|
+| Successful simulation creation | First simulation |
+| Committed BUY or SELL | Account activity and current diversification, return, and duration |
+| Daily portfolio capture at 23:59 Europe/Kyiv | Return and duration at capture time |
+| Explicit refresh | Currently verifiable account activity, diversification, return, and duration |
+| Valid `ASSET_HISTORY_VIEWED` event with `1Y` | One-year chart view |
+
+Trade and simulation callbacks run after their transactions complete. Replays
+skip the callback. Callback failures are logged without user identifiers and
+leave committed operation responses successful. Cancellation propagates.
+Snapshot checks use the same in-memory portfolio capture as the scheduled
+snapshot, independently of insert results. Snapshot writes finish before
+progression checks run. Historical snapshot data is excluded from awards.
+Only COMPLETE valuations qualify for return achievements. Duration can
+qualify with stale or missing quotes. Valuation reuses the portfolio
+calculator and the shared quote cache, and quote stream updates do not trigger
+progression checks.
+
+The one-year chart event uses the historical service's active asset eligibility
+rules (USD stocks on NASDAQ or NYSE). Actual viewing and nonempty display are
+client-reported. Event processing makes no Tiingo request. Refresh cannot
+recover a transient diversification or return condition that is no longer
+true. The [database design](database.md#21-users-and-progression) describes
+the award transaction and seed procedure.
+
+#### Planned Android progression
+
+Refresh progression after relevant actions and poll every 30 seconds while
+the authenticated app is active. Establish a baseline on login and compare
+subsequent results to detect newly unlocked achievements and level changes.
+Clear the account's progression and notification state on logout.
+
+Display a global Achievement Banner above the current screen and a separate
+Level Up Banner. Queue notifications sequentially, show each for four seconds,
+and keep the app interactive. Tapping an achievement banner opens
+`MilestonesScreen`. Use the existing HTTP connection model without additional
+WebSocket connections. Delivery of notifications for achievements earned while
+the app is closed is not guaranteed in the MVP.
+
 ## 5. Architectural Principles
 
 - **Server authority:** The backend is authoritative for financial state and trading decisions.

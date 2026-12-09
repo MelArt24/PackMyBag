@@ -126,18 +126,45 @@ endpoint. See the [history contracts](api.md#14-historical-data).
 
 ## 5. Achievements & Progression
 
-Users earn achievements and experience points through investment-related activities.
+Achievement unlocks are the sole source of XP. Users earn each achievement
+once per account. XP, levels, and unlocks persist across simulation changes.
 
-The progression system includes:
+| Code | Name | Condition | XP |
+|---|---|---|---:|
+| `ACCOUNT_OPENED` | Account Opened | Create the first simulation | 20 |
+| `LONG_VIEW` | Long View | View an available one-year asset price chart | 20 |
+| `FIRST_STEPS` | First Steps | Complete the first BUY | 50 |
+| `FIRST_SALE` | First Sale | Complete the first SELL | 50 |
+| `ACTIVE_TRADER` | Active Trader | Complete 10 trades | 100 |
+| `MARKET_VETERAN` | Market Veteran | Complete 50 trades | 250 |
+| `DIVERSIFIED` | Diversified | Hold 3 distinct assets simultaneously | 100 |
+| `PORTFOLIO_BUILDER` | Portfolio Builder | Hold 5 distinct assets simultaneously | 200 |
+| `INTO_THE_GREEN` | Into the Green | Reach a total return of at least 5% | 100 |
+| `BULL_RIDER` | Bull Rider | Reach a total return of at least 10% | 200 |
+| `MARKET_MASTER` | Market Master | Reach a total return of at least 25% | 500 |
+| `REALITY_CHECK` | Reality Check | Reach a total return of -10% or lower | 50 |
+| `PATIENT_INVESTOR` | Patient Investor | Keep a simulation active for 7 elapsed days | 100 |
+| `LONG_TERM_INVESTOR` | Long-Term Investor | Keep a simulation active for 30 elapsed days | 300 |
+| | | **Total available XP** | **2040** |
 
-- Experience points (XP).
-- User levels.
-- Unlockable achievements.
-- Persistent achievement history.
+Trade milestones count committed BUY and SELL transactions across all
+simulations. Rejected requests and idempotent replays add no trades.
+Diversification counts distinct assets with positive holdings in the active
+simulation. Cash is excluded. Total return compares available cash plus
+holdings value with initial cash and requires a COMPLETE valuation. Threshold
+comparisons use decimal amounts before percentage rounding. Duration uses the
+active run's actual start and elapsed 24-hour days, independent of quotes.
+Each new run starts its own duration calculation.
 
-Potential achievements include completing the first investment, reaching a profit milestone, experiencing a significant loss, and maintaining a simulation for a defined period.
+Level L starts at `50 × L × (L - 1)` XP. Level 1 starts at 0, followed by
+100, 300, 600, 1000, 1500, 2100, and 2800 XP for levels 2 through 8.
+The current catalog reaches level 6. The formula also supports higher levels.
 
-Exact achievement conditions and XP rewards will be specified separately.
+The Android app will report a one-year chart view after displaying nonempty
+history. The server validates asset eligibility and relies on the client to
+report actual viewing. Transient diversification or return thresholds may be
+missed if no successful evaluation observes them while they hold. See the
+[planned profile and progression API](api.md#15-profile-and-progression-planned).
 
 ## 6. Simulation Lifecycle
 
@@ -187,7 +214,6 @@ The following topics require further specification:
 - Cryptocurrency market-data provider.
 - Market-data policies for future asset classes.
 - Cryptocurrency liquidity and purchase limits.
-- Exact achievement definitions and XP rewards.
 - Dividend processing rules.
 - Final asset catalog and search behavior.
 

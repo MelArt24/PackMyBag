@@ -157,6 +157,38 @@ class TradingServiceTest {
     )
 
     @Test
+    fun `progression runs after commit and its failure does not fail a trade`() {
+        var evaluations = 0
+        for (side in TradeSide.entries) {
+            lateinit var fixture: Fixture
+            fixture = Fixture(side = side, holding = sellHolding, onCommitted = { user ->
+                assertEquals(fixture.userId, user)
+                assertEquals(listOf("commit", "close"), fixture.jdbc.events.takeLast(2))
+                evaluations++
+                error("Injected progression failure")
+            })
+            assertFalse(fixture.execute().replayed)
+        }
+        assertEquals(2, evaluations)
+    }
+
+    @Test
+    fun `replay and rollback do not call progression`() {
+        val hook: suspend (UUID) -> Unit = { throw AssertionError("Unexpected progression evaluation") }
+        assertTrue(Fixture(previousExecution = true, onCommitted = hook).execute().replayed)
+        val fixture = Fixture(writeFailure = SQLException("Injected trade failure"), onCommitted = hook)
+        assertFailsWith<SQLException> { fixture.execute() }
+        assertEquals(listOf("rollback", "close"), fixture.jdbc.events.takeLast(2))
+    }
+
+    @Test
+    fun `progression cancellation propagates after commit`() {
+        val fixture = Fixture(onCommitted = { throw CancellationException("Injected cancellation") })
+        assertFailsWith<CancellationException> { fixture.execute() }
+        assertEquals(listOf("commit", "close"), fixture.jdbc.events.takeLast(2))
+    }
+
+    @Test
     fun `checks session allowance across all user runs and includes the exact boundary`() {
         val fixture = Fixture(purchased = "9.875")
         fixture.execute()
@@ -262,6 +294,7 @@ class TradingServiceTest {
         assetType: String? = "STOCK",
         writeFailure: Throwable? = null,
         side: TradeSide = TradeSide.BUY,
+        onCommitted: suspend (UUID) -> Unit = {},
     ) {
         val userId = UUID.randomUUID()
         val transactionId = UUID.randomUUID()
@@ -305,7 +338,8 @@ class TradingServiceTest {
                 else -> error("Unexpected query: $sql")
             }
         }
-        private val service = TradingService(TradingRepository(jdbc.dataSource), quotes, liquidity, clock)
+        private val service = TradingService(TradingRepository(jdbc.dataSource), quotes, liquidity, clock,
+            onCommitted = onCommitted)
 
         fun execute(command: TradeCommand = this.command, userId: UUID = this.userId): TradeExecution =
             runBlocking { service.execute(userId, command) }

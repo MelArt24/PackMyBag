@@ -6,6 +6,7 @@ import com.am24.marketdata.persistence.StockAsset
 import com.am24.marketdata.quotes.MarketQuoteCache
 import com.am24.marketdata.quotes.TradingSessionPolicy
 import com.am24.marketdata.quotes.TradingSessionStatus
+import com.am24.progression.evaluateProgressionSafely
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.math.BigDecimal
@@ -19,8 +20,15 @@ internal class TradingService(
     private val liquidity: StockLiquidityCache,
     private val clock: Clock = Clock.systemUTC(),
     private val sessions: TradingSessionPolicy = TradingSessionPolicy(),
+    private val onCommitted: suspend (UUID) -> Unit = {},
 ) {
-    suspend fun execute(userId: UUID, command: TradeCommand): TradeExecution = withContext(Dispatchers.IO) {
+    suspend fun execute(userId: UUID, command: TradeCommand): TradeExecution {
+        val execution = withContext(Dispatchers.IO) { executeTransaction(userId, command) }
+        if (!execution.replayed) evaluateProgressionSafely("trade commit") { onCommitted(userId) }
+        return execution
+    }
+
+    private suspend fun executeTransaction(userId: UUID, command: TradeCommand): TradeExecution =
         repository.inTransaction {
             val simulation = lockSimulation(command.simulationId)
             if (simulation == null || simulation.userId != userId) fail(TradeFailure.SIMULATION_NOT_FOUND)
@@ -78,7 +86,5 @@ internal class TradingService(
             }
             TradeExecution(insertExecution(command, calculation.amounts, executedAt), replayed = false)
         }
-    }
-
     private fun fail(failure: TradeFailure): Nothing = throw TradeValidationException(failure)
 }

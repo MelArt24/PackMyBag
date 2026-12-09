@@ -19,6 +19,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.util.UUID
 import javax.sql.DataSource
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -69,9 +70,13 @@ internal suspend fun runSnapshotSchedule(
     }
 }
 
-internal fun Application.configurePortfolioSnapshots(dataSource: DataSource, clock: Clock = Clock.systemUTC()) {
+internal fun Application.configurePortfolioSnapshots(
+    dataSource: DataSource,
+    onCaptured: suspend (UUID, Instant, Portfolio) -> Unit,
+    clock: Clock = Clock.systemUTC(),
+) {
     attributes.computeIfAbsent(snapshotSchedulerKey) {
-        val service = PortfolioSnapshotService(PortfolioSnapshotRepository(dataSource), marketQuoteCache, clock, log)
+        val service = PortfolioSnapshotService(PortfolioSnapshotRepository(dataSource), marketQuoteCache, clock, log, onCaptured)
         val lock = Any()
         var job: Job? = null
         var stopping = false

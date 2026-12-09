@@ -27,11 +27,65 @@ The current schema contains 13 tables.
 | `achievements` | Available achievements and their rewards |
 | `user_achievements` | Achievements unlocked by individual users |
 
-Each user has one progression record.
+Registration creates the account and its one `user_progress` row in the
+same transaction. The progress row's primary key is `user_id`. XP and
+achievement unlocks persist across simulation changes. Level is derived from
+`total_xp` using the [level formula](overview.md#5-achievements--progression).
 
-Achievements are associated with user accounts rather than individual simulations, allowing them to persist after a reset.
+#### Catalog seed
 
-User levels can be derived from accumulated XP according to progression rules defined by the backend.
+Run [seed_achievements.sql](../database/seed_achievements.sql) from the repository
+root against the initialized Neon database. Set `DATABASE_URL` to the target
+database's connection string through your local environment, then run:
+
+```powershell
+psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f database/seed_achievements.sql
+```
+
+The seed inserts missing codes and preserves all existing catalog rows,
+including IDs, rewards, metadata, and activation flags. Existing XP and
+unlock timestamps are unaffected. If an existing code differs from the
+approved catalog, review it before making any explicit catalog change.
+Deployment does not automatically run this script.
+
+#### Atomic unlock and XP increment
+
+An award transaction locks the user's progress row first. It resolves active
+catalog rows by code, inserts unlock rows with
+`ON CONFLICT (user_id, achievement_id) DO NOTHING`, and obtains rewards only
+for the inserted rows. It atomically adds their sum to `total_xp` and updates
+`updated_at` in the same transaction. If the transaction aborts, both
+changes roll back. Concurrent award transactions serialize per account, while
+different accounts can proceed independently. A duplicate changes neither XP
+nor timestamps. Deactivating an achievement prevents future awards and keeps
+previous unlocks visible. The read includes all active achievements and any
+inactive achievements already earned by the account.
+
+#### Manual PostgreSQL verification
+
+Use a disposable initialized PostgreSQL database. Run the seed twice. Compare
+`SELECT * FROM achievements ORDER BY code` after each run and confirm all IDs
+and values are identical. A fresh catalog contains 14 rows totaling 2040 XP.
+Optionally modify a reward on a disposable row before repeating the seed to
+verify the existing value is preserved.
+
+1. Register a disposable user. Confirm exactly one progress row at 0 XP.
+   Create a simulation and check that `ACCOUNT_OPENED` and 20 XP appear
+   together. Check `updated_at` on `user_progress` and `unlocked_at` on the
+   joined `user_achievements` row before and after a repeated evaluation.
+2. Invoke the service event from a local debugger or test harness twice
+   concurrently with the same user and eligible asset. Confirm one
+   `LONG_VIEW` unlock and one 20 XP increment. Repeat with two overlapping
+   batches through `ProgressionRepository.unlock` for a disposable user, such
+   as `FIRST_STEPS, ACTIVE_TRADER` and `FIRST_STEPS, FIRST_SALE`. Expect three
+   distinct new unlocks and a combined XP increase of 200. Also check that
+   an inactive candidate yields neither an unlock nor XP.
+3. Set a disposable user's `total_xp` to PostgreSQL's integer maximum
+   (2147483647). Invoke a positive-reward candidate that is still locked.
+   The XP update must fail and the inserted unlock must roll back. Inspect
+   from a separate connection to confirm the candidate stays locked and
+   the XP and update timestamp stay unchanged. Restore the fixture's XP
+   before retrying the same candidate and confirming a single award.
 
 ### 2.2 Investment Simulations
 

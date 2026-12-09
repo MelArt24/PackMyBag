@@ -16,6 +16,10 @@ internal class PortfolioService(
 
     suspend fun findActivePortfolio(userId: UUID): Portfolio? {
         val state = withContext(Dispatchers.IO) { findActive(userId) } ?: return null
+        return value(state)
+    }
+
+    fun value(state: PortfolioState): Portfolio {
         val (valuedAt, quotes) = quoteCache.currentQuotes(state.positions.map { it.assetId }, clock)
         return calculatePortfolio(state, quotes, valuedAt)
     }

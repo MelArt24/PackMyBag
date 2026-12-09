@@ -33,6 +33,9 @@ planned endpoints are not available until implemented.
 | GET | [`/portfolio`](#131-get-portfolio) | Bearer access token | Implemented |
 | GET | [`/portfolio/history`](#142-get-portfolio-history) | Bearer access token | Implemented |
 | GET | [`/transactions`](#132-list-transactions) | Bearer access token | Implemented |
+| GET | [`/profile`](#151-get-profile) | Bearer access token | Planned |
+| GET | [`/achievements`](#152-list-achievements) | Bearer access token | Planned |
+| POST | [`/progression/events`](#153-submit-a-progression-event) | Bearer access token | Planned |
 | GET | [`/`](#9-development-endpoints) | None | Development |
 | GET | [`/json/kotlinx-serialization`](#9-development-endpoints) | None | Development |
 
@@ -1008,3 +1011,107 @@ request sees the committed state. With fixtures that archive the run and
 create a replacement in one transaction, repeat the paused read and verify
 that each response uses only one simulation ID and its observations. Check
 that the reads create no rows in `portfolio_snapshots`.
+
+## 15. Profile and Progression (Planned)
+
+All three routes are planned. They require a valid Bearer access token and
+derive the account from its authenticated identity. A request cannot act for
+another account. Responses use `Cache-Control: no-store`, including errors.
+Successful responses are JSON, with camelCase fields, JSON numbers for XP,
+levels and counts, booleans for status, string UUIDs, and UTC ISO-8601
+timestamps. Timestamps may include fractional seconds.
+
+### 15.1 Get Profile
+
+`GET /profile` refreshes the user's currently verifiable achievements before
+returning `200 OK`. It works for accounts without an active simulation.
+
+```json
+{
+  "userId": "1ecfe9ba-4b67-4759-b86b-30a7af359a71",
+  "nickname": "Investor",
+  "email": "investor@example.com",
+  "createdAt": "2026-12-01T09:00:00Z",
+  "totalXp": 20,
+  "level": 1,
+  "currentLevelMinXp": 0,
+  "nextLevelMinXp": 100,
+  "xpIntoLevel": 20,
+  "xpToNextLevel": 80,
+  "xpRequiredForLevel": 100,
+  "levelProgress": 0.2,
+  "unlockedAchievements": 1,
+  "totalAchievements": 14
+}
+```
+
+`xpIntoLevel` is total XP minus the current level minimum. `xpToNextLevel` is
+the next level minimum minus total XP. `xpRequiredForLevel` is the difference
+between the two level minimums. `levelProgress` is the fraction
+`xpIntoLevel / xpRequiredForLevel` in the half-open interval [0, 1).
+Achievement counts use the same visibility rule as the catalog. See the
+[level formula](overview.md#5-achievements--progression).
+
+### 15.2 List Achievements
+
+`GET /achievements` refreshes currently verifiable achievements and returns
+`200 OK` with the visible catalog sorted by code.
+
+```json
+{
+  "achievements": [
+    {
+      "code": "ACCOUNT_OPENED",
+      "name": "Account Opened",
+      "description": "Create your first simulation.",
+      "xpReward": 20,
+      "iconKey": "achievement_account_opened",
+      "unlockedColor": "#87CFA5",
+      "isUnlocked": false,
+      "unlockedAt": null
+    }
+  ]
+}
+```
+
+Include active achievements and inactive achievements the account previously
+unlocked. Inactive locked achievements are omitted. A locked item has an
+explicit JSON null in `unlockedAt`. `unlockedColor` is a `#RRGGBB` string or
+an explicit null if the catalog omits a color.
+
+### 15.3 Submit a Progression Event
+
+`POST /progression/events` accepts this JSON shape:
+
+```json
+{
+  "type": "ASSET_HISTORY_VIEWED",
+  "assetId": "607b2939-a462-4ec6-80b1-77917fcc9ecb",
+  "period": "1Y"
+}
+```
+
+All fields are required. Validate the UUID, require the exact case-sensitive
+type and period above, and reject unknown properties. The asset must be active
+and eligible for the equity history endpoint. Android sends the event after
+displaying a nonempty one-year chart. The server relies on the client to
+report actual viewing and makes no additional Tiingo request.
+
+Return `200 OK` with `newlyUnlockedAchievements` (the achievement objects from
+this event's successful inserts) and `progression` (the ten numeric
+progression fields from the profile response, without identity fields).
+A valid duplicate, including a valid event for another eligible asset after
+unlocking LONG_VIEW, returns an empty `newlyUnlockedAchievements` array and
+current progression. No idempotency key is required. Validate every
+submission against current asset eligibility.
+
+### 15.4 Errors
+
+| Status | Behavior |
+|---|---|
+| 400 | Malformed event JSON, missing or unknown property, wrong field type, invalid UUID, or unsupported event type or period. Return an `error` string and a `field` string for field-specific validation. |
+| 401 | Existing Bearer challenge for missing or invalid authentication. |
+| 404 | Missing or inactive event asset. Return `{"error":"Asset not found","code":"ASSET_NOT_FOUND"}`. |
+| 415 | Event request content type is unsupported. |
+| 422 | Active asset is ineligible for historical prices. Return `{"error":"Unsupported asset","code":"UNSUPPORTED_ASSET"}`. |
+| 500 | Unexpected failure uses the standard server error response. |

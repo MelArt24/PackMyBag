@@ -9,8 +9,10 @@ import java.util.UUID
 import javax.sql.DataSource
 
 internal class PortfolioRepository(private val dataSource: DataSource) {
-    fun findActive(userId: UUID): PortfolioState? = dataSource.connection.use { connection ->
-        readActive(connection, userId)?.first
+    fun findActive(userId: UUID): PortfolioState? = findActiveWithStart(userId)?.first
+
+    fun findActiveWithStart(userId: UUID): Pair<PortfolioState, Instant>? = dataSource.connection.use { connection ->
+        readActive(connection, userId)
     }
 
     fun readActiveHistory(

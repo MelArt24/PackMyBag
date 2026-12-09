@@ -25,6 +25,8 @@ import com.am24.portfolio.PortfolioService
 import com.am24.portfolio.configurePortfolioSnapshots
 import com.am24.portfolio.portfolioRoutes
 import com.am24.portfolio.portfolioHistoryRoutes
+import com.am24.progression.AchievementEngine
+import com.am24.progression.ProgressionRepository
 import com.am24.refresh.RefreshRepository
 import com.am24.refresh.RefreshService
 import com.am24.refresh.refreshRoutes
@@ -43,6 +45,8 @@ import io.ktor.server.application.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 // During the development of this function,
@@ -54,18 +58,28 @@ fun Application.configureRouting() {
     configureSecurity(accessTokens)
     val pool = createDatabasePool()
     configureMarketData(pool)
-    configurePortfolioSnapshots(pool)
     val quoteStream = configureMarketQuoteStream(pool)
     val repository = RegistrationRepository(pool)
     val registrationService = RegistrationService(repository)
     val loginService = LoginService(LoginRepository(pool), accessTokens)
     val refreshService = RefreshService(RefreshRepository(pool), accessTokens)
     val logoutService = LogoutService(LogoutRepository(pool))
-    val simulationService = SimulationService(SimulationRepository(pool))
     val assetCatalog = AssetCatalogRepository(pool)
-    val tradingService = TradingService(TradingRepository(pool), marketQuoteCache, stockLiquidityCache)
     val portfolioRepository = PortfolioRepository(pool)
     val portfolioService = PortfolioService(portfolioRepository, marketQuoteCache)
+    val achievements = AchievementEngine(
+        ProgressionRepository(pool),
+        activePortfolio = { userId ->
+            val active = withContext(Dispatchers.IO) { portfolioRepository.findActiveWithStart(userId) }
+            active?.let { (state, startedAt) -> portfolioService.value(state) to startedAt }
+        },
+        findActiveAsset = assetCatalog::findActive,
+    )
+    configurePortfolioSnapshots(pool, achievements::snapshotCaptured)
+    val simulationService = SimulationService(SimulationRepository(pool), achievements::simulationCreated)
+    val tradingService = TradingService(
+        TradingRepository(pool), marketQuoteCache, stockLiquidityCache, onCommitted = achievements::tradeCommitted,
+    )
     val portfolioHistory = PortfolioHistoryService(portfolioRepository::readActiveHistory, marketQuoteCache)
     val transactionHistory = TransactionHistoryRepository(pool)
 

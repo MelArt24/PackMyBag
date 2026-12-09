@@ -1,19 +1,23 @@
 package com.am24.portfolio
 
 import com.am24.simulation.lockSimulation
+import java.time.Instant
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.util.UUID
 import javax.sql.DataSource
 
+internal data class SnapshotPortfolio(val state: PortfolioState, val userId: UUID, val startedAt: Instant)
+
 internal interface PortfolioSnapshotStore {
-    fun readActivePortfolios(): List<PortfolioState>
+    fun readActivePortfolios(): List<SnapshotPortfolio>
     fun insertIfActive(date: LocalDate, portfolio: Portfolio): Boolean
 }
 
 internal class PortfolioSnapshotRepository(private val dataSource: DataSource) : PortfolioSnapshotStore {
-    override fun readActivePortfolios(): List<PortfolioState> = dataSource.connection.use { connection ->
+    override fun readActivePortfolios(): List<SnapshotPortfolio> = dataSource.connection.use { connection ->
         val sql = """
-            SELECT s.id AS simulation_id, s.initial_cash_usd, s.cash_balance_usd,
+            SELECT s.id AS simulation_id, s.user_id, s.started_at, s.initial_cash_usd, s.cash_balance_usd,
                    h.asset_id, h.quantity, h.average_cost_usd, a.ticker, a.name
             FROM simulation_runs s
             LEFT JOIN holdings h ON h.simulation_id = s.id
@@ -27,6 +31,8 @@ internal class PortfolioSnapshotRepository(private val dataSource: DataSource) :
                     var hasRow = rows.next()
                     while (hasRow) {
                         val id = rows.getObject("simulation_id", UUID::class.java)
+                        val userId = rows.getObject("user_id", UUID::class.java)
+                        val startedAt = rows.getObject("started_at", OffsetDateTime::class.java).toInstant()
                         val initialCash = rows.getBigDecimal("initial_cash_usd")
                         val cash = rows.getBigDecimal("cash_balance_usd")
                         val positions = buildList {
@@ -35,7 +41,7 @@ internal class PortfolioSnapshotRepository(private val dataSource: DataSource) :
                                 hasRow = rows.next()
                             } while (hasRow && rows.getObject("simulation_id", UUID::class.java) == id)
                         }
-                        add(PortfolioState(id, initialCash, cash, positions))
+                        add(SnapshotPortfolio(PortfolioState(id, initialCash, cash, positions), userId, startedAt))
                     }
                 }
             }

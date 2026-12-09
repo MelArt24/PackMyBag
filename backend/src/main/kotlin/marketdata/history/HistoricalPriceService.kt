@@ -29,7 +29,7 @@ internal class HistoricalPriceService(
             ?: throw HistoricalPriceException(HistoryFailure.INVALID_PERIOD)
         return withTimeoutOrNull(timeout) {
             val asset = findActiveAsset(assetId) ?: throw HistoricalPriceException(HistoryFailure.ASSET_NOT_FOUND)
-            if (asset.typeCode != "STOCK" || !isSupportedStockMarket(asset.marketCode, asset.quoteCurrency)) {
+            if (!asset.supportsAssetHistory()) {
                 throw HistoricalPriceException(HistoryFailure.UNSUPPORTED_ASSET)
             }
 
@@ -110,3 +110,6 @@ internal class HistoricalPriceService(
 
     private fun calendarUnavailable(): Nothing = throw HistoricalPriceException(HistoryFailure.CALENDAR_UNAVAILABLE)
 }
+
+internal fun CatalogAsset.supportsAssetHistory(): Boolean =
+    typeCode == "STOCK" && isSupportedStockMarket(marketCode, quoteCurrency)

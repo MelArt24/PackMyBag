@@ -178,7 +178,9 @@ class PortfolioSnapshotJobTest {
         var beforeInsert: () -> Unit = {}
 
         override fun readActivePortfolios() =
-            states.filterNot { it.simulationId in archived }.also { afterRead() }
+            states.filterNot { it.simulationId in archived }
+                .map { SnapshotPortfolio(it, it.simulationId, Instant.EPOCH) }
+                .also { afterRead() }
 
         override fun insertIfActive(date: LocalDate, portfolio: Portfolio): Boolean {
             beforeInsert()
