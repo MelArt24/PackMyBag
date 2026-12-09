@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.am24.packmybag.R
 import com.am24.packmybag.domain.Holding
-import com.am24.packmybag.domain.HoldingQuoteStatus
 import com.am24.packmybag.domain.MarketQuotesState
 import com.am24.packmybag.domain.Portfolio
 import com.am24.packmybag.domain.PortfolioProblem
@@ -101,14 +100,7 @@ internal fun PortfolioScreen(
             }
             val holdings = portfolio.holdings.sortedByDescending { it.marketValueUsd }
             items(holdings, key = { it.assetId }) { holding ->
-                val dayChange = quotes.quotes[holding.assetId]?.takeIf {
-                    quotes.synchronization == QuoteSyncStatus.SYNCHRONIZED && it.quoteStatus == QuoteStatus.FRESH
-                }?.dayChangePct
-                HoldingRow(
-                    holding,
-                    portfolioShare(holding.marketValueUsd, portfolio.totalValueUsd),
-                    dayChange,
-                ) { onNavigateToAsset(holding.assetId) }
+                HoldingRow(holding, portfolio.totalValueUsd, quotes) { onNavigateToAsset(holding.assetId) }
             }
         }
     }
@@ -228,7 +220,16 @@ private fun formatPortfolioShare(share: BigDecimal?): String {
 }
 
 @Composable
-private fun HoldingRow(holding: Holding, share: BigDecimal?, dayChange: BigDecimal?, onClick: () -> Unit) {
+internal fun HoldingRow(
+    holding: Holding,
+    portfolioTotalUsd: BigDecimal?,
+    quotes: MarketQuotesState,
+    onClick: () -> Unit,
+) {
+    val share = portfolioShare(holding.marketValueUsd, portfolioTotalUsd)
+    val dayChange = quotes.quotes[holding.assetId]?.takeIf {
+        quotes.synchronization == QuoteSyncStatus.SYNCHRONIZED && it.quoteStatus == QuoteStatus.FRESH
+    }?.dayChangePct
     val money = remember { NumberFormat.getCurrencyInstance(Locale.US) }
     Row(
         modifier = Modifier.fillMaxWidth()
@@ -277,24 +278,6 @@ private fun HoldingRow(holding: Holding, share: BigDecimal?, dayChange: BigDecim
             style = MaterialTheme.typography.titleMedium,
             maxLines = 1,
         )
-    }
-}
-
-@Composable
-internal fun HoldingCard(holding: Holding, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("${holding.ticker} · ${holding.name}", style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.portfolio_quantity, holding.quantity.displayDecimal()))
-            Text(stringResource(R.string.portfolio_average_cost, formatUsd(holding.averageCostUsd)))
-            Text(stringResource(R.string.portfolio_holding_value, portfolioMoney(holding.marketValueUsd)))
-            Text(portfolioPnl(R.string.portfolio_unrealized_pnl, holding.unrealizedPnlUsd, holding.unrealizedPnlPct))
-            when (holding.quoteStatus) {
-                HoldingQuoteStatus.STALE -> PortfolioWarning(R.string.portfolio_quote_stale)
-                HoldingQuoteStatus.UNAVAILABLE -> PortfolioWarning(R.string.portfolio_quote_unavailable)
-                HoldingQuoteStatus.FRESH -> Unit
-            }
-        }
     }
 }
 

@@ -132,9 +132,11 @@ internal fun AppNavigation(
     ) {
         composable<Main> {
             val portfolio = investmentState.takeIf { it.owner == owner }?.portfolio ?: PortfolioUiState()
+            val marketQuotes by quotes.collectAsStateWithLifecycle()
             LaunchedEffect(owner) { investments.refreshPortfolio(owner) }
             MainScreen(
                 state = portfolio,
+                quotes = marketQuotes,
                 onNavigateToPortfolio = { onNavigate(Portfolio) },
                 onNavigateToAsset = { navController.navigate(SpecificAsset(it)) },
             )
