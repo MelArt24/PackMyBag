@@ -71,7 +71,7 @@ internal class SimulationRepositoryImpl(
         readBody: (Int) -> Boolean,
     ) = try {
         auth.authenticatedRequest(sessionId) { token ->
-            http.request(method, path, body, token, readBody)
+            http.request(method, path, body, token, readBody = readBody)
         }
     } catch (failure: AuthException) {
         val problem = if (failure.problem == AuthProblem.Connection) SimulationProblem.Connection

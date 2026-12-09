@@ -17,6 +17,7 @@ internal class ApiHttpClient(
         path: String,
         body: String? = null,
         bearer: String? = null,
+        readTimeoutMillis: Int = 10_000,
         readBody: (Int) -> Boolean,
     ): HttpResponse {
         val base = validatedApiBaseUrl(baseUrl, debug)
@@ -29,7 +30,7 @@ internal class ApiHttpClient(
                 connection.instanceFollowRedirects = false
                 connection.useCaches = false
                 connection.connectTimeout = 10_000
-                connection.readTimeout = 10_000
+                connection.readTimeout = readTimeoutMillis
                 connection.setRequestProperty("Accept", "application/json")
                 if (bearer != null) connection.setRequestProperty("Authorization", "Bearer $bearer")
                 if (body != null) connection.setRequestProperty("Content-Type", "application/json")

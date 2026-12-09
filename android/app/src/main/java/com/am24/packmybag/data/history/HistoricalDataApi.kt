@@ -29,7 +29,7 @@ internal class HistoricalDataApi(
 ) : HistoricalDataRepository {
     constructor(http: ApiHttpClient, auth: AuthRepositoryImpl) : this({ sessionId, path ->
         auth.authenticatedRequest(sessionId) { token ->
-            http.request("GET", path, bearer = token) { it != 401 }
+            http.request("GET", path, bearer = token, readTimeoutMillis = HISTORY_READ_TIMEOUT_MILLIS) { it != 401 }
         }
     })
 
@@ -116,6 +116,7 @@ internal class HistoricalDataApi(
     }
 }
 
+private const val HISTORY_READ_TIMEOUT_MILLIS = 15_000
 private val json = Json { ignoreUnknownKeys = true }
 
 @Serializable

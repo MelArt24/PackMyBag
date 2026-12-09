@@ -75,7 +75,7 @@ fun Application.configureRouting() {
         marketQuoteStreamRoutes(quoteStream)
         assetCatalogRoutes(assetCatalog::listActive, assetCatalog::findActive)
         assetHistoryRoutes { id, period ->
-            val service = attributes.getOrNull(historicalPriceServiceKey)
+            val service = this@configureRouting.attributes.getOrNull(historicalPriceServiceKey)
                 ?: throw HistoricalPriceException(HistoryFailure.HISTORY_PROVIDER_UNAVAILABLE)
             service.getHistory(id, period)
         }
