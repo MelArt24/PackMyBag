@@ -36,12 +36,15 @@ import com.patrykandpatrick.vico.compose.cartesian.rememberVicoScrollState
 import com.patrykandpatrick.vico.compose.common.component.rememberShapeComponent
 import com.patrykandpatrick.vico.compose.common.component.rememberTextComponent
 import com.patrykandpatrick.vico.compose.common.fill
+import com.patrykandpatrick.vico.core.cartesian.CartesianDrawingContext
+import com.patrykandpatrick.vico.core.cartesian.CartesianMeasuringContext
 import com.patrykandpatrick.vico.core.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.core.cartesian.axis.VerticalAxis
 import com.patrykandpatrick.vico.core.cartesian.data.CartesianChartModelProducer
 import com.patrykandpatrick.vico.core.cartesian.data.CartesianLayerRangeProvider
 import com.patrykandpatrick.vico.core.cartesian.data.CartesianValueFormatter
 import com.patrykandpatrick.vico.core.cartesian.data.lineSeries
+import com.patrykandpatrick.vico.core.cartesian.layer.CartesianLayerDimensions
 import com.patrykandpatrick.vico.core.cartesian.layer.LineCartesianLayer
 import com.patrykandpatrick.vico.core.cartesian.marker.DefaultCartesianMarker
 import com.patrykandpatrick.vico.core.common.shape.CorneredShape
@@ -52,6 +55,7 @@ import java.time.Instant
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 internal fun <P> HistoricalLineChart(
@@ -70,7 +74,7 @@ internal fun <P> HistoricalLineChart(
     var waiting by remember(retryAt) { mutableStateOf(retryAt?.isAfter(Instant.now()) == true) }
     LaunchedEffect(retryAt) {
         if (retryAt != null && waiting) {
-            delay(Duration.between(Instant.now(), retryAt).toMillis().coerceAtLeast(0))
+            delay(Duration.between(Instant.now(), retryAt).toMillis().coerceAtLeast(0).milliseconds)
             waiting = false
         }
     }
@@ -114,13 +118,53 @@ internal fun <P> HistoricalLineChart(
     }
 }
 
+private class HistoryAxisItemPlacer(
+    private val pointIndices: Set<Int>,
+    private val aligned: HorizontalAxis.ItemPlacer = HorizontalAxis.ItemPlacer.aligned(
+        spacing = { ((pointIndices.max() - pointIndices.min() + 1) / 2).coerceAtLeast(1) },
+    ),
+) : HorizontalAxis.ItemPlacer by aligned {
+    private val pointValues = pointIndices.sorted().map { it.toDouble() }
+    private val pointValueSet = pointValues.toSet()
+
+    override fun getLabelValues(
+        context: CartesianDrawingContext,
+        visibleXRange: ClosedFloatingPointRange<Double>,
+        fullXRange: ClosedFloatingPointRange<Double>,
+        maxLabelWidth: Float,
+    ): List<Double> =
+        aligned.getLabelValues(context, visibleXRange, fullXRange, maxLabelWidth)
+            .filter { it in pointValueSet }
+            .ifEmpty { listOfNotNull(pointValues.firstOrNull { it in visibleXRange }) }
+
+    override fun getWidthMeasurementLabelValues(
+        context: CartesianMeasuringContext,
+        layerDimensions: CartesianLayerDimensions,
+        fullXRange: ClosedFloatingPointRange<Double>,
+    ): List<Double> =
+        measurementValues(aligned.getWidthMeasurementLabelValues(context, layerDimensions, fullXRange))
+
+    override fun getHeightMeasurementLabelValues(
+        context: CartesianMeasuringContext,
+        layerDimensions: CartesianLayerDimensions,
+        fullXRange: ClosedFloatingPointRange<Double>,
+        maxLabelWidth: Float,
+    ): List<Double> =
+        measurementValues(
+            aligned.getHeightMeasurementLabelValues(context, layerDimensions, fullXRange, maxLabelWidth),
+        )
+
+    private fun measurementValues(candidates: List<Double>): List<Double> =
+        candidates.filter { it in pointValueSet }.ifEmpty { pointValues }
+}
+
 @Composable
 private fun HistoryPlot(series: List<HistorySeries>, onPlotVisible: ((Boolean) -> Unit)?) {
     var modelReady by remember(series) { mutableStateOf(false) }
     val points = remember(series) { series.flatMap { it.points }.associateBy { it.x } }
     val model = remember { CartesianChartModelProducer() }
     val bottom = remember(points) {
-        CartesianValueFormatter { _, x, _ -> points[x.roundToInt()]?.axisLabel.orEmpty() }
+        CartesianValueFormatter { _, x, _ -> points[x.roundToInt()]?.axisLabel ?: "—" }
     }
     val usd = remember { NumberFormat.getCurrencyInstance(Locale.US) }
     val axisUsd = remember(usd) { CartesianValueFormatter { _, y, _ -> usd.format(y) } }
@@ -181,10 +225,7 @@ private fun HistoryPlot(series: List<HistorySeries>, onPlotVisible: ((Boolean) -
         }
         modelReady = true
     }
-    val spacing = remember(points) {
-        val span = points.keys.max() - points.keys.min()
-        ((span + 1) / 2).coerceAtLeast(1)
-    }
+    val itemPlacer = remember(points) { HistoryAxisItemPlacer(points.keys) }
     CartesianChartHost(
         chart = rememberCartesianChart(
             rememberLineCartesianLayer(LineCartesianLayer.LineProvider.series(lines), rangeProvider = ranges),
@@ -192,7 +233,7 @@ private fun HistoryPlot(series: List<HistorySeries>, onPlotVisible: ((Boolean) -
             bottomAxis = HorizontalAxis.rememberBottom(
                 label = axisLabel,
                 valueFormatter = bottom,
-                itemPlacer = remember(spacing) { HorizontalAxis.ItemPlacer.aligned(spacing = { spacing }) },
+                itemPlacer = itemPlacer,
             ),
             marker = marker,
             getXStep = { 1.0 },
