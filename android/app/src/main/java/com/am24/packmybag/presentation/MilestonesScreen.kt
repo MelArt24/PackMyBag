@@ -1,7 +1,5 @@
-﻿package com.am24.packmybag.presentation
+package com.am24.packmybag.presentation
 
-import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,7 +10,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -24,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -31,21 +29,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.am24.packmybag.R
+import com.am24.packmybag.domain.Achievement
+import com.am24.packmybag.presentation.progression.ProgressionStatus
+import com.am24.packmybag.presentation.progression.ProgressionUiState
+import com.am24.packmybag.presentation.progression.achievementColor
+import com.am24.packmybag.presentation.progression.achievementIcon
 import com.am24.packmybag.ui.theme.CodaFontFamily
 import com.am24.packmybag.ui.theme.PackMyBagTheme
 import com.am24.packmybag.ui.theme.unlockedGrey
 
 @Composable
-fun MilestonesScreen(modifier: Modifier = Modifier) {
-    val totalAchievements = 12
-    val unlockedCount = demoAchievements.count { it.unlocked }
+internal fun MilestonesScreen(
+    state: ProgressionUiState = ProgressionUiState(),
+    onRefresh: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val catalog = state.catalog
+    val unlockedCount = catalog?.count { it.isUnlocked }
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
@@ -69,14 +74,22 @@ fun MilestonesScreen(modifier: Modifier = Modifier) {
                     fontSize = 28.sp,
                     color = Color(0xFFF0F1F2)
                 )
-                Text(
-                    text = stringResource(R.string.achievements_count, unlockedCount, totalAchievements),
-                    fontSize = 18.sp,
-                    color = Color(0xFF9CA3AD)
-                )
+                if (catalog != null && unlockedCount != null) {
+                    Text(
+                        text = stringResource(R.string.achievements_count, unlockedCount, catalog.size),
+                        fontSize = 18.sp,
+                        color = Color(0xFF9CA3AD),
+                    )
+                }
             }
         }
-        items(demoAchievements, key = { it.titleRes }) { achievement ->
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column {
+                ProgressionStatus(state.refreshing, state.catalogProblem, onRefresh)
+                if (catalog?.isEmpty() == true) Text(stringResource(R.string.progression_empty_catalog))
+            }
+        }
+        items(catalog.orEmpty(), key = { it.code }) { achievement ->
             AchievementCard(achievement)
         }
     }
@@ -84,14 +97,16 @@ fun MilestonesScreen(modifier: Modifier = Modifier) {
 
 @Composable
 private fun AchievementCard(achievement: Achievement) {
-    val accent = if (achievement.unlocked) achievement.color else unlockedGrey
+    val accent = if (achievement.isUnlocked) {
+        achievementColor(achievement.unlockedColor)?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
+    } else unlockedGrey
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (achievement.unlocked) Color(0xFF17231E) else Color(0xFF1B1E23)
+            containerColor = if (achievement.isUnlocked) Color(0xFF17231E) else Color(0xFF1B1E23)
         ),
-        border = BorderStroke(1.dp, if (achievement.unlocked) Color(0xFF304C3D) else Color(0xFF30343B))
+        border = BorderStroke(1.dp, if (achievement.isUnlocked) Color(0xFF304C3D) else Color(0xFF30343B))
     ) {
         Column(
             modifier = Modifier
@@ -123,89 +138,44 @@ private fun AchievementCard(achievement: Achievement) {
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        painter = painterResource(achievement.iconRes),
+                        painter = painterResource(achievementIcon(achievement.iconKey)),
                         contentDescription = null,
                         tint = accent,
                         modifier = Modifier.size(30.dp)
                     )
                 }
             }
-            if (achievement.unlocked) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(achievement.titleRes),
-                            fontFamily = CodaFontFamily,
-                            fontSize = 20.sp,
-                            lineHeight = 24.sp,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            color = Color(0xFFE8F1EB)
-                        )
-                    }
-                    Text(
-                        text = stringResource(achievement.descriptionRes),
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                        minLines = 2,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                        color = Color(0xFFB4C3B9)
-                    )
-                    Text(
-                        text = stringResource(R.string.achievement_xp, achievement.xp),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = accent
-                    )
+            Text(
+                achievement.name,
+                fontFamily = CodaFontFamily,
+                fontSize = 20.sp,
+                lineHeight = 24.sp,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                achievement.description,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(stringResource(R.string.achievement_xp, achievement.xpReward), color = accent)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (!achievement.isUnlocked) {
+                    Icon(painterResource(R.drawable.ic_achievement_lock), null, Modifier.size(16.dp), tint = accent)
                 }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(138.dp), // ANOMALY: if height = 136, the size decreases
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_achievement_lock),
-                        contentDescription = stringResource(R.string.achievement_locked),
-                        tint = accent,
-                        modifier = Modifier.size(32.dp)
-                    )
-                }
+                Text(
+                    stringResource(if (achievement.isUnlocked) R.string.progression_unlocked else R.string.achievement_locked),
+                    color = accent,
+                    style = MaterialTheme.typography.labelMedium,
+                )
             }
         }
     }
 }
-
-private data class Achievement(
-    @StringRes val titleRes: Int,
-    @StringRes val descriptionRes: Int,
-    @DrawableRes val iconRes: Int,
-    val xp: Int,
-    val unlocked: Boolean,
-    val color: Color,
-)
-
-private val demoAchievements = listOf(
-    Achievement(R.string.achievement_first_profit, R.string.achievement_first_profit_description,
-        R.drawable.ic_stocks, 50, true, Color(0xFF87CFA5)),
-    Achievement(R.string.achievement_diversified, R.string.achievement_diversified_description,
-        R.drawable.ic_etf, 100, false, Color(0xFFB39DFF)),
-    Achievement(R.string.achievement_currency, R.string.achievement_currency_description,
-        R.drawable.ic_currencies, 75, false, Color(0xFF7BBBE2)),
-    Achievement(R.string.achievement_gold, R.string.achievement_gold_description,
-        R.drawable.ic_metals, 100, false, Color(0xFFE8C76A)),
-)
 
 @Preview(showBackground = true, backgroundColor = 0xFF121212)
 @Composable

@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -31,7 +32,14 @@ import com.am24.packmybag.domain.MarketQuotesState
 import com.am24.packmybag.domain.SessionStatus
 import kotlinx.coroutines.flow.StateFlow
 import com.am24.packmybag.R
+import com.am24.packmybag.presentation.progression.AchievementNotificationHost
+import com.am24.packmybag.presentation.progression.ProgressionViewModel
 import com.am24.packmybag.presentation.ChooseSumToInvestScreen
+import com.am24.packmybag.presentation.MilestonesScreen
+import com.am24.packmybag.presentation.ProfileScreen
+import com.am24.packmybag.presentation.SettingsScreen
+import com.am24.packmybag.presentation.progression.ProgressionUiState
+import kotlinx.serialization.Serializable
 import com.am24.packmybag.presentation.TradingViewModel
 import com.am24.packmybag.presentation.InvestmentState
 import com.am24.packmybag.presentation.PortfolioScope
@@ -53,6 +61,7 @@ internal fun PackMyBagApp(
     investments: InvestmentState,
     catalog: AssetCatalogRepository,
     quotes: StateFlow<MarketQuotesState>,
+    progression: ProgressionViewModel,
 ) {
     val session by auth.session.collectAsStateWithLifecycle()
     val ui by auth.ui.collectAsStateWithLifecycle()
@@ -64,7 +73,7 @@ internal fun PackMyBagApp(
             DollarLoadingIndicator()
         }
         SessionStatus.SignedOut -> AuthNavigation(auth, ui)
-        SessionStatus.SignedIn -> SimulationGate(simulation, trading, investments, catalog, quotes, ui, auth::signOut)
+        SessionStatus.SignedIn -> SimulationGate(simulation, trading, investments, catalog, quotes, progression, ui, auth::signOut)
     }
     if (ui.busy) {
         Dialog(
@@ -86,57 +95,127 @@ private fun SimulationGate(
     investments: InvestmentState,
     catalog: AssetCatalogRepository,
     quotes: StateFlow<MarketQuotesState>,
+    progression: ProgressionViewModel,
     authState: AuthUiState,
     onSignOut: () -> Unit,
 ) {
     val sessionId by simulation.session.collectAsStateWithLifecycle()
     val simulationUiState by simulation.state.collectAsStateWithLifecycle()
     val current = simulationUiState?.takeIf { it.sessionId == sessionId }
+    val progressionState by progression.state.collectAsStateWithLifecycle()
     key(sessionId) {
-        when (val status = current?.status) {
-            null, SimulationStatus.Loading -> Box(
-                Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                DollarLoadingIndicator()
-            }
-            is SimulationStatus.ChooseAmount -> Scaffold { padding ->
-                ChooseSumToInvestScreen(
-                    modifier = Modifier.padding(padding),
-                    submitting = status.submitting,
-                    error = status.problem?.let {
-                        simulationProblemText(it)
-                    },
-                    onSubmit = {
-                        simulation.create(current.sessionId, it)
-                    },
-                )
-            }
-            is SimulationStatus.Active -> key(status.simulation.id) {
-                SignedInNavigation(
-                    PortfolioScope(current.sessionId, status.simulation.id),
-                    simulation.session, catalog, quotes, trading, investments,
-                    status.simulation.cashBalanceUsd, authState, onSignOut,
-                )
-            }
-            is SimulationStatus.Failed -> Box(
-                Modifier.fillMaxSize().padding(24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+        val appNavigation = rememberNavController()
+        val setupNavigation = rememberNavController()
+        val navController = if (current?.status is SimulationStatus.Active) appNavigation else setupNavigation
+        val entry by navController.currentBackStackEntryAsState()
+        Box(Modifier.fillMaxSize()) {
+            when (val status = current?.status) {
+                null, SimulationStatus.Loading -> Box(
+                    Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = simulationProblemText(status.problem),
-                        textAlign = TextAlign.Center,
+                    DollarLoadingIndicator()
+                }
+                is SimulationStatus.ChooseAmount -> SimulationSetupNavigation(
+                    navController = setupNavigation,
+                    selection = status,
+                    state = progressionState.takeIf { it.sessionId == current.sessionId } ?: ProgressionUiState(),
+                    authState = authState,
+                    onSignOut = onSignOut,
+                    onSubmit = { simulation.create(current.sessionId, it) },
+                    onRefresh = { progression.refresh(current.sessionId) },
+                )
+                is SimulationStatus.Active -> key(status.simulation.id) {
+                    SignedInNavigation(
+                        PortfolioScope(current.sessionId, status.simulation.id),
+                        simulation.session, catalog, quotes, trading, investments,
+                        status.simulation.cashBalanceUsd, authState, onSignOut, progression, appNavigation,
                     )
-                    Button(
-                        onClick = { simulation.retry(current.sessionId) }
+                }
+                is SimulationStatus.Failed -> Box(
+                    Modifier.fillMaxSize().padding(24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(stringResource(R.string.simulation_retry))
+                        Text(
+                            text = simulationProblemText(status.problem),
+                            textAlign = TextAlign.Center,
+                        )
+                        Button(
+                            onClick = { simulation.retry(current.sessionId) }
+                        ) {
+                            Text(stringResource(R.string.simulation_retry))
+                        }
                     }
                 }
+            }
+            val id = sessionId
+            if (id != null && progressionState.sessionId == id) {
+                val openMilestones: (() -> Unit)? =
+                    if (entry != null && (current?.status is SimulationStatus.Active || current?.status is SimulationStatus.ChooseAmount)) {
+                        { navController.navigate(Milestones) { launchSingleTop = true } }
+                    } else null
+                AchievementNotificationHost(
+                    banner = progressionState.queue.firstOrNull(),
+                    onDismiss = { progression.dismiss(id, it) },
+                    onMilestones = openMilestones,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            }
+        }
+    }
+}
+
+@Serializable
+private object SimulationSetup
+
+@Composable
+private fun SimulationSetupNavigation(
+    navController: NavHostController,
+    selection: SimulationStatus.ChooseAmount,
+    state: ProgressionUiState,
+    authState: AuthUiState,
+    onSignOut: () -> Unit,
+    onSubmit: (String) -> Unit,
+    onRefresh: () -> Unit,
+) {
+    val currentSelection by rememberUpdatedState(selection)
+    val progression by rememberUpdatedState(state)
+    val auth by rememberUpdatedState(authState)
+    val submit by rememberUpdatedState(onSubmit)
+    val signOut by rememberUpdatedState(onSignOut)
+    val refresh by rememberUpdatedState(onRefresh)
+    Scaffold { padding ->
+        NavHost(navController, startDestination = SimulationSetup, modifier = Modifier.padding(padding)) {
+            composable<SimulationSetup> {
+                ChooseSumToInvestScreen(
+                    submitting = currentSelection.submitting,
+                    error = currentSelection.problem?.let { simulationProblemText(it) },
+                    onSubmit = { submit(it) },
+                    onOpenProfile = { navController.navigate(Profile) },
+                )
+            }
+            composable<Profile> {
+                LaunchedEffect(Unit) {
+                    if (progression.profile == null || progression.profileProblem != null) refresh()
+                }
+                ProfileScreen(
+                    onNavigateToSettings = { navController.navigate(Settings) },
+                    onExit = { signOut() },
+                    authState = auth,
+                    progression = progression,
+                    onRefreshProgression = { refresh() },
+                )
+            }
+            composable<Settings> { SettingsScreen(onNavigateBack = { navController.popBackStack() }) }
+            composable<Milestones> {
+                LaunchedEffect(Unit) {
+                    if (progression.catalog == null || progression.catalogProblem != null) refresh()
+                }
+                MilestonesScreen(progression, onRefresh = { refresh() })
             }
         }
     }
@@ -198,9 +277,10 @@ private fun SignedInNavigation(
     investments: InvestmentState,
     cashBalance: BigDecimal,
     authState: AuthUiState,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    progression: ProgressionViewModel,
+    navController: NavHostController,
 ) {
-    val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
 
@@ -231,6 +311,7 @@ private fun SignedInNavigation(
             onNavigate = ::navigateTo,
             authState = authState,
             onSignOut = onSignOut,
+            progression = progression,
             modifier = Modifier.padding(padding)
         )
     }

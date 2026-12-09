@@ -39,6 +39,7 @@ internal class SimulationViewModel(
     val session: StateFlow<String?>,
     private val repository: SimulationRepository,
     scope: CoroutineScope? = null,
+    private val onCreated: (String) -> Unit = {},
 ) : ViewModel() {
     private val workScope = scope ?: viewModelScope
 
@@ -104,6 +105,7 @@ internal class SimulationViewModel(
                         repository.create(sessionId, amount)
                     )
                 )
+                if (session.value == sessionId) onCreated(sessionId)
             } catch (failure: SimulationException) {
                 if (session.value != sessionId) return@launch
                 if (failure.problem == SimulationProblem.InvalidAmount) {

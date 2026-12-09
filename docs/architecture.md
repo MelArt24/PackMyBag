@@ -651,19 +651,47 @@ the award transaction and seed procedure. Apply the existing achievement
 catalog seed before testing the progression endpoints against Neon. See the
 [Progression API reference](api.md#15-profile-and-progression) for HTTP contracts.
 
-#### Planned Android progression
+#### Android progression
 
-Refresh progression after relevant actions and poll every 30 seconds while
-the authenticated app is active. Establish a baseline on login and compare
-subsequent results to detect newly unlocked achievements and level changes.
-Clear the account's progression and notification state on logout.
+An Activity-scoped ViewModel owns the profile, achievement catalog, and
+notification queue. It uses the authenticated session ID from the existing
+token refresh infrastructure. Session changes cancel outstanding work and
+clear account state. The ViewModel serializes progression requests and
+coalesces refreshes. A successful mutation during a refresh schedules a
+follow-up read so the transaction can be observed. Profile and catalog
+failures keep their own status and last valid data for that session.
 
-Display a global Achievement Banner above the current screen and a separate
-Level Up Banner. Queue notifications sequentially, show each for four seconds,
-and keep the app interactive. Tapping an achievement banner opens
-`MilestonesScreen`. Use the existing HTTP connection model without additional
-WebSocket connections. Delivery of notifications for achievements earned while
-the app is closed is not guaranteed in the MVP.
+The initial refresh starts as soon as credentials become active, including
+during first-simulation setup. The app refreshes after successful simulation
+creation, trade execution (including replay), and progression events.
+Profile and Milestones request missing or failed data on entry and provide
+manual refresh. A single 30-second poll runs while the Android process is
+in the foreground and authenticated. Market quote updates are independent.
+
+Profile uses server progression and the existing active-portfolio state
+and Vico history. It is also accessible during initial simulation setup
+and shows when there is no active simulation. Milestones presents the
+server-visible catalog, including previously unlocked inactive achievements.
+
+The asset details screen reports a one-year view after a successful matching
+history response has a usable observation and its Vico plot is visible on
+the resumed destination. Eligibility is checked again before submitting
+queued work. The ViewModel limits submissions to one in flight per session,
+suppresses duplicates after acceptance or a known LONG_VIEW unlock, and
+allows manual retry for temporary failures. The server handles valid
+duplicate events idempotently.
+
+Initial successful reads establish an in-memory baseline without replaying
+existing unlocks or levels. Explicit event unlocks enter the queue even if
+a baseline read has failed. Catalog comparisons use stable achievement
+codes. Counts can delay a level banner when the profile and catalog
+disagree, so the catalog can supply achievement banners first. The global
+host displays each item for about four seconds and opens Milestones on an
+achievement tap. Its state survives destination changes and the transition
+into the main app after simulation creation.
+
+See [Android progression verification](android-progression.md) for the
+manual checks and MVP delivery limitations.
 
 ## 5. Architectural Principles
 

@@ -9,6 +9,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.currentStateAsState
+import com.am24.packmybag.R
+import com.am24.packmybag.presentation.AssetLoad
+import com.am24.packmybag.presentation.progression.ProgressionUiState
+import com.am24.packmybag.presentation.progression.ProgressionViewModel
+import com.am24.packmybag.presentation.progression.canReportYearHistory
+import com.am24.packmybag.presentation.progression.canRetryEvent
+import com.am24.packmybag.presentation.progression.message
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -101,12 +113,17 @@ internal fun AppNavigation(
     onNavigate: (Any) -> Unit,
     authState: AuthUiState,
     onSignOut: () -> Unit,
+    progression: ProgressionViewModel,
     modifier: Modifier = Modifier,
 ) {
     val profileAuthState by rememberUpdatedState(authState)
     val currentCashBalance by rememberUpdatedState(cashBalance)
     val sessionId = owner.sessionId
     val investmentState by investments.state.collectAsStateWithLifecycle()
+    val progressionState by progression.state.collectAsStateWithLifecycle()
+    val accountProgression by rememberUpdatedState(
+        progressionState.takeIf { it.sessionId == sessionId } ?: ProgressionUiState()
+    )
 
     NavHost(
         navController = navController,
@@ -159,6 +176,21 @@ internal fun AppNavigation(
             val request = AssetHistoryKey(owner, route.id, period)
             val chartState by investments.assetChart.state.collectAsStateWithLifecycle()
             val chart = chartState.forKey(request)
+            val chartData = remember(chart.data) { chart.data?.toChart() }
+            val asset = (state as? AssetLoad.Ready)?.value?.asset
+            var plotVisible by remember(request, chartData) { mutableStateOf(false) }
+            val entryState by backStackEntry.lifecycle.currentStateAsState()
+            val eligible = canReportYearHistory(request, chart, asset, chartData, plotVisible)
+            val stillDisplayed by rememberUpdatedState {
+                backStackEntry.lifecycle.currentState == Lifecycle.State.RESUMED &&
+                    navController.currentBackStackEntry == backStackEntry &&
+                    canReportYearHistory(request, investments.assetChart.state.value, asset, chartData, plotVisible)
+            }
+            LaunchedEffect(request, eligible, entryState, accountProgression.eventInFlight) {
+                if (eligible && !accountProgression.eventInFlight && entryState == Lifecycle.State.RESUMED) {
+                    progression.yearHistoryDisplayed(sessionId, route.id, stillDisplayed = { stillDisplayed() })
+                }
+            }
             LaunchedEffect(backStackEntry, request) {
                 backStackEntry.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                     investments.syncOwner()
@@ -173,12 +205,28 @@ internal fun AppNavigation(
                         selected = period,
                         periodLabel = { it.wire },
                         onSelect = { period = it },
-                        data = remember(chart.data) { chart.data?.toChart() },
+                        data = chartData,
                         loading = chart.loading,
                         problem = chart.problem,
                         retryAt = chart.retryAt,
                         onRefresh = { investments.assetChart.refresh(request) },
+                        onPlotVisible = if (period == AssetPeriod.YEAR) {
+                            { visible -> plotVisible = visible }
+                        } else null,
                     )
+                    val eventProblem = accountProgression.eventProblem
+                    if (period == AssetPeriod.YEAR && accountProgression.eventAsset == route.id && eventProblem != null) {
+                        Text(
+                            stringResource(R.string.progression_event_failed, stringResource(eventProblem.message())),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        if (eligible && eventProblem.canRetryEvent) {
+                            TextButton(
+                                enabled = !accountProgression.eventInFlight,
+                                onClick = { progression.yearHistoryDisplayed(sessionId, route.id, retry = true) { stillDisplayed() } },
+                            ) { Text(stringResource(R.string.progression_event_retry)) }
+                        }
+                    }
                 },
                 state = state,
                 assetId = route.id,
@@ -266,13 +314,47 @@ internal fun AppNavigation(
             )
         }
         composable<Milestones> {
-            MilestonesScreen()
+            LaunchedEffect(sessionId) { progression.refreshIfNeeded(sessionId) }
+            MilestonesScreen(accountProgression, onRefresh = { progression.refresh(sessionId) })
         }
-        composable<Profile> {
+        composable<Profile> { entry ->
+            val portfolio = investmentState.takeIf { it.owner == owner }?.portfolio ?: PortfolioUiState()
+            var period by rememberSaveable { mutableStateOf(PortfolioPeriod.WEEK) }
+            val request = PortfolioHistoryKey(owner, period)
+            val chartState by investments.portfolioChart.state.collectAsStateWithLifecycle()
+            val chart = chartState.forKey(request)
+            LaunchedEffect(sessionId) { progression.refreshIfNeeded(sessionId) }
+            LaunchedEffect(entry, request) {
+                entry.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    investments.refreshPortfolio(owner)
+                    investments.portfolioChart.refresh(request)
+                }
+            }
             ProfileScreen(
                 onNavigateToSettings = { navController.navigate(Settings) },
                 onExit = onSignOut,
                 authState = profileAuthState,
+                progression = accountProgression,
+                portfolio = portfolio,
+                onRefreshProgression = { progression.refresh(sessionId) },
+                onRefreshPortfolio = {
+                    investments.refreshPortfolio(owner)
+                    investments.portfolioChart.refresh(request)
+                },
+                history = {
+                    HistoricalLineChart(
+                        title = stringResource(R.string.profile_history),
+                        periods = PortfolioPeriod.entries,
+                        selected = period,
+                        periodLabel = { it.wire },
+                        onSelect = { period = it },
+                        data = remember(chart.data) { chart.data?.toChart() },
+                        loading = chart.loading,
+                        problem = chart.problem,
+                        retryAt = chart.retryAt,
+                        onRefresh = { investments.portfolioChart.refresh(request) },
+                    )
+                },
             )
         }
         composable<Settings> {

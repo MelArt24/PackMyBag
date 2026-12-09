@@ -61,6 +61,7 @@ fun ChooseSumToInvestScreen(
     submitting: Boolean = false,
     error: String? = null,
     onSubmit: (String) -> Unit = {},
+    onOpenProfile: (() -> Unit)? = null,
 ) {
     var showEnterYourSum by rememberSaveable { mutableStateOf(false) }
 
@@ -101,6 +102,11 @@ fun ChooseSumToInvestScreen(
             if (!showEnterYourSum && error != null) {
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(error, color = MaterialTheme.colorScheme.error)
+            }
+        }
+        if (onOpenProfile != null) {
+            TextButton(onClick = onOpenProfile, enabled = !submitting) {
+                Text(stringResource(R.string.navigation_profile))
             }
         }
         Text(

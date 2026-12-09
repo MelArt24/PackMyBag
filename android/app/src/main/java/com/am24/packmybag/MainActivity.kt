@@ -5,7 +5,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.am24.packmybag.data.progression.ProgressionApi
+import com.am24.packmybag.presentation.progression.ProgressionViewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.am24.packmybag.data.simulation.SimulationRepositoryImpl
@@ -30,12 +35,23 @@ class MainActivity : ComponentActivity() {
             initializer { AuthViewModel(authRepository) }
         }
     }
+    private val progressionViewModel: ProgressionViewModel by viewModels {
+        viewModelFactory {
+            initializer {
+                ProgressionViewModel(
+                    authRepository.authenticatedSessionId,
+                    ProgressionApi(dependencies.api.http, authRepository),
+                )
+            }
+        }
+    }
     private val simulationViewModel: SimulationViewModel by viewModels {
         viewModelFactory {
             initializer {
                 SimulationViewModel(
                     authRepository.authenticatedSessionId,
                     SimulationRepositoryImpl(dependencies.api.http, authRepository),
+                    onCreated = { progressionViewModel.refresh(it, afterMutation = true) },
                 )
             }
         }
@@ -59,6 +75,7 @@ class MainActivity : ComponentActivity() {
                     dependencies.marketQuotes.state,
                     TradingApi(dependencies.api.http, authRepository),
                     portfolioViewModel.investments,
+                    onTradeSuccess = { progressionViewModel.refresh(it, afterMutation = true) },
                 )
             }
         }
@@ -72,11 +89,16 @@ class MainActivity : ComponentActivity() {
                 dependencies.setMarketSession(state?.takeIf { it.status is SimulationStatus.Active }?.sessionId)
             }
         }
+        lifecycleScope.launch {
+            ProcessLifecycleOwner.get().lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                progressionViewModel.pollWhileForeground()
+            }
+        }
         setContent {
             PackMyBagTheme {
                 PackMyBagApp(
                     authViewModel, simulationViewModel, tradingViewModel, portfolioViewModel.investments,
-                    dependencies.assetCatalog, dependencies.marketQuotes.state,
+                    dependencies.assetCatalog, dependencies.marketQuotes.state, progressionViewModel,
                 )
             }
         }

@@ -21,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.am24.packmybag.domain.HistoryProblem
@@ -63,6 +65,7 @@ internal fun <P> HistoricalLineChart(
     problem: HistoryProblem?,
     retryAt: Instant?,
     onRefresh: () -> Unit,
+    onPlotVisible: ((Boolean) -> Unit)? = null,
 ) {
     var waiting by remember(retryAt) { mutableStateOf(retryAt?.isAfter(Instant.now()) == true) }
     LaunchedEffect(retryAt) {
@@ -102,7 +105,7 @@ internal fun <P> HistoricalLineChart(
             if (data.series.isEmpty()) {
                 Text("No usable observations for this period.")
             } else {
-                key(data) { HistoryPlot(data.series) }
+                key(data) { HistoryPlot(data.series, onPlotVisible) }
             }
         }
         TextButton(onClick = onRefresh, enabled = !loading && !waiting) {
@@ -112,7 +115,8 @@ internal fun <P> HistoricalLineChart(
 }
 
 @Composable
-private fun HistoryPlot(series: List<HistorySeries>) {
+private fun HistoryPlot(series: List<HistorySeries>, onPlotVisible: ((Boolean) -> Unit)?) {
+    var modelReady by remember(series) { mutableStateOf(false) }
     val points = remember(series) { series.flatMap { it.points }.associateBy { it.x } }
     val model = remember { CartesianChartModelProducer() }
     val bottom = remember(points) {
@@ -175,6 +179,7 @@ private fun HistoryPlot(series: List<HistorySeries>) {
                 }
             }
         }
+        modelReady = true
     }
     val spacing = remember(points) {
         val span = points.keys.max() - points.keys.min()
@@ -193,7 +198,14 @@ private fun HistoryPlot(series: List<HistorySeries>) {
             getXStep = { 1.0 },
         ),
         modelProducer = model,
-        modifier = Modifier.fillMaxWidth().height(210.dp),
+        modifier = Modifier.fillMaxWidth().height(210.dp).then(
+            if (modelReady && onPlotVisible != null) {
+                Modifier.onGloballyPositioned { coordinates ->
+                    val bounds = coordinates.boundsInWindow()
+                    onPlotVisible(bounds.width > 0 && bounds.height > 0)
+                }
+            } else Modifier
+        ),
         scrollState = rememberVicoScrollState(scrollEnabled = false),
         animationSpec = null,
         animateIn = false,

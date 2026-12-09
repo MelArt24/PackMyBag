@@ -28,6 +28,7 @@ import com.am24.packmybag.domain.SimulationRepository
 import com.am24.packmybag.domain.TradingSessionStatus
 import com.am24.packmybag.presentation.estimatedAmount
 import com.am24.packmybag.presentation.InvestmentState
+import com.am24.packmybag.presentation.TradingViewModel
 import com.am24.packmybag.presentation.PortfolioScope
 import com.am24.packmybag.presentation.simulation.SimulationViewModel
 import com.am24.packmybag.presentation.tradeQuantity
@@ -124,6 +125,30 @@ class TradingIntegrationTest {
             assertEquals(JsonPrimitive(active.id), body["simulationId"])
             assertEquals(JsonPrimitive(UUID.fromString(request.clientRequestId).toString()), body["clientRequestId"])
         }
+    }
+
+    @Test
+    fun refreshesProgressionOnNewExecutionAndIdempotentReplay() {
+        val quote = MarketQuote(
+            asset.id.toString(), asset.ticker, BigDecimal.TEN, "2026-12-04T15:00:00Z",
+            null, null, QuoteSource.TIINGO, QuoteStatus.FRESH, TradingSessionStatus.OPEN, true,
+        )
+        val live = MarketQuotesState(
+            mapOf(asset.id.toString() to quote), QuoteConnectionStatus.CONNECTED, QuoteSyncStatus.SYNCHRONIZED,
+        )
+        val progressionRefreshes = mutableListOf<String>()
+        val model = TradingViewModel(simulation, MutableStateFlow(live), api, investments,
+            onTradeSuccess = { progressionRefreshes += it }, scope = scope)
+        respond = { execution(201, it) }
+        assertTrue(model.submit("first", asset, TradeSide.BUY, "1"))
+        assertEquals(listOf("first"), progressionRefreshes)
+
+        respond = { throw AuthException(AuthProblem.Connection) }
+        assertTrue(model.submit("first", asset, TradeSide.BUY, "1"))
+        assertEquals(listOf("first"), progressionRefreshes)
+        respond = { execution(200, it) }
+        model.retry("first")
+        assertEquals(listOf("first", "first"), progressionRefreshes)
     }
 
     @Test

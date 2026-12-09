@@ -10,6 +10,7 @@ import com.am24.packmybag.domain.MarketQuotesState
 import com.am24.packmybag.presentation.simulation.SimulationViewModel
 import java.math.BigDecimal
 import java.math.RoundingMode
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 
 internal class TradingViewModel(
@@ -17,10 +18,15 @@ internal class TradingViewModel(
     private val quotes: StateFlow<MarketQuotesState>,
     api: TradingApi,
     private val investments: InvestmentState,
+    onTradeSuccess: (String) -> Unit = {},
+    scope: CoroutineScope? = null,
 ) : ViewModel() {
     private val repository = TradingRepository(
-        simulation.session, api, simulation::activeSimulation, simulation::refreshActive, viewModelScope,
-        investments::tradeExecuted,
+        simulation.session, api, simulation::activeSimulation, simulation::refreshActive, scope ?: viewModelScope,
+        { sessionId, simulationId ->
+            investments.tradeExecuted(sessionId, simulationId)
+            onTradeSuccess(sessionId)
+        },
     )
     val state = repository.state
 

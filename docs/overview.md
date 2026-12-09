@@ -160,7 +160,7 @@ Level L starts at `50 × L × (L - 1)` XP. Level 1 starts at 0, followed by
 100, 300, 600, 1000, 1500, 2100, and 2800 XP for levels 2 through 8.
 The current catalog reaches level 6. The formula also supports higher levels.
 
-The Android app will report a one-year chart view after displaying nonempty
+The Android app reports a one-year chart view after displaying nonempty
 history. The server validates asset eligibility and relies on the client to
 report actual viewing. Transient diversification or return thresholds may be
 missed if no successful evaluation observes them while they hold. See the

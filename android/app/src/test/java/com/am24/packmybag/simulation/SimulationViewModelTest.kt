@@ -26,7 +26,8 @@ class SimulationViewModelTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val session = MutableStateFlow<String?>(null)
     private val repository = FakeRepository()
-    private val model = SimulationViewModel(session, repository, scope)
+    private val progressionRefreshes = mutableListOf<String>()
+    private val model = SimulationViewModel(session, repository, scope, onCreated = { progressionRefreshes += it })
     private val status get() = model.state.value?.status
     private val active = Simulation(
         "550e8400-e29b-41d4-a716-446655440001",
@@ -77,8 +78,10 @@ class SimulationViewModelTest {
         model.create("first", "500")
         assertEquals(SimulationStatus.ChooseAmount(submitting = true), status)
         assertEquals(listOf(BigDecimal("100.25")), repository.amounts)
+        assertEquals(emptyList<String>(), progressionRefreshes)
         result.complete(active)
         assertEquals(SimulationStatus.Active(active), status)
+        assertEquals(listOf("first"), progressionRefreshes)
     }
 
     @Test
