@@ -98,6 +98,24 @@ class AchievementEngineTest {
     }
 
     @Test
+    fun concurrentLongViewSubmissionsReturnOneUnlockAndCurrentXp() = runBlocking {
+        val start = CompletableDeferred<Unit>()
+        val submissions = List(8) {
+            async(Dispatchers.Default) {
+                start.await()
+                engine.handleEvent(user, event)
+            }
+        }
+        start.complete(Unit)
+        val results = submissions.awaitAll()
+        assertEquals(listOf(LONG_VIEW.name), results.flatMap { it.newlyUnlockedAchievements }.map { it.code })
+        for (result in results) {
+            assertEquals(20, result.account.progress.totalXp)
+            assertEquals(1, result.account.unlockedAchievements)
+        }
+    }
+
+    @Test
     fun concurrentRefreshAndEventsAwardEachCodeOnce() = runBlocking {
         store.runs = listOf(List(50) { "BUY" })
         active = valuation("125") to now

@@ -27,6 +27,7 @@ import com.am24.portfolio.portfolioRoutes
 import com.am24.portfolio.portfolioHistoryRoutes
 import com.am24.progression.AchievementEngine
 import com.am24.progression.ProgressionRepository
+import com.am24.progression.progressionRoutes
 import com.am24.refresh.RefreshRepository
 import com.am24.refresh.RefreshService
 import com.am24.refresh.refreshRoutes
@@ -97,6 +98,7 @@ fun Application.configureRouting() {
         portfolioRoutes(portfolioService::findActivePortfolio)
         portfolioHistoryRoutes(portfolioHistory::findHistory)
         transactionHistoryRoutes(transactionHistory::findActivePage)
+        progressionRoutes(achievements::refresh, achievements::handleEvent)
     }
 }
 

@@ -628,7 +628,7 @@ and rewards. Unlocks and XP belong to the account.
 | Successful simulation creation | First simulation |
 | Committed BUY or SELL | Account activity and current diversification, return, and duration |
 | Daily portfolio capture at 23:59 Europe/Kyiv | Return and duration at capture time |
-| Explicit refresh | Currently verifiable account activity, diversification, return, and duration |
+| Authenticated `GET /profile` or `GET /achievements` | Currently verifiable account activity, diversification, return, and duration |
 | Valid `ASSET_HISTORY_VIEWED` event with `1Y` | One-year chart view |
 
 Trade and simulation callbacks run after their transactions complete. Replays
@@ -647,7 +647,9 @@ rules (USD stocks on NASDAQ or NYSE). Actual viewing and nonempty display are
 client-reported. Event processing makes no Tiingo request. Refresh cannot
 recover a transient diversification or return condition that is no longer
 true. The [database design](database.md#21-users-and-progression) describes
-the award transaction and seed procedure.
+the award transaction and seed procedure. Apply the existing achievement
+catalog seed before testing the progression endpoints against Neon. See the
+[Progression API reference](api.md#15-profile-and-progression) for HTTP contracts.
 
 #### Planned Android progression
 

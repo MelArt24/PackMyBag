@@ -33,9 +33,9 @@ planned endpoints are not available until implemented.
 | GET | [`/portfolio`](#131-get-portfolio) | Bearer access token | Implemented |
 | GET | [`/portfolio/history`](#142-get-portfolio-history) | Bearer access token | Implemented |
 | GET | [`/transactions`](#132-list-transactions) | Bearer access token | Implemented |
-| GET | [`/profile`](#151-get-profile) | Bearer access token | Planned |
-| GET | [`/achievements`](#152-list-achievements) | Bearer access token | Planned |
-| POST | [`/progression/events`](#153-submit-a-progression-event) | Bearer access token | Planned |
+| GET | [`/profile`](#151-get-profile) | Bearer access token | Implemented |
+| GET | [`/achievements`](#152-list-achievements) | Bearer access token | Implemented |
+| POST | [`/progression/events`](#153-submit-a-progression-event) | Bearer access token | Implemented |
 | GET | [`/`](#9-development-endpoints) | None | Development |
 | GET | [`/json/kotlinx-serialization`](#9-development-endpoints) | None | Development |
 
@@ -1012,9 +1012,9 @@ create a replacement in one transaction, repeat the paused read and verify
 that each response uses only one simulation ID and its observations. Check
 that the reads create no rows in `portfolio_snapshots`.
 
-## 15. Profile and Progression (Planned)
+## 15. Profile and Progression
 
-All three routes are planned. They require a valid Bearer access token and
+All three routes require a valid Bearer access token and
 derive the account from its authenticated identity. A request cannot act for
 another account. Responses use `Cache-Control: no-store`, including errors.
 Successful responses are JSON, with camelCase fields, JSON numbers for XP,
@@ -1081,7 +1081,8 @@ an explicit null if the catalog omits a color.
 
 ### 15.3 Submit a Progression Event
 
-`POST /progression/events` accepts this JSON shape:
+`POST /progression/events` requires `Content-Type: application/json` and
+accepts this JSON shape:
 
 ```json
 {
@@ -1105,13 +1106,75 @@ unlocking LONG_VIEW, returns an empty `newlyUnlockedAchievements` array and
 current progression. No idempotency key is required. Validate every
 submission against current asset eligibility.
 
+Example first response for an account with no prior XP:
+
+```json
+{
+  "newlyUnlockedAchievements": [
+    {
+      "code": "LONG_VIEW",
+      "name": "Long View",
+      "description": "View a nonempty one-year asset price chart.",
+      "xpReward": 20,
+      "iconKey": "achievement_long_view",
+      "unlockedColor": "#7BBBE2",
+      "isUnlocked": true,
+      "unlockedAt": "2026-12-01T09:15:00Z"
+    }
+  ],
+  "progression": {
+    "totalXp": 20,
+    "level": 1,
+    "currentLevelMinXp": 0,
+    "nextLevelMinXp": 100,
+    "xpIntoLevel": 20,
+    "xpToNextLevel": 80,
+    "xpRequiredForLevel": 100,
+    "levelProgress": 0.2,
+    "unlockedAchievements": 1,
+    "totalAchievements": 14
+  }
+}
+```
+
 ### 15.4 Errors
 
 | Status | Behavior |
 |---|---|
 | 400 | Malformed event JSON, missing or unknown property, wrong field type, invalid UUID, or unsupported event type or period. Return an `error` string and a `field` string for field-specific validation. |
-| 401 | Existing Bearer challenge for missing or invalid authentication. |
+| 401 | Existing Bearer challenge for missing, invalid, or expired authentication. |
 | 404 | Missing or inactive event asset. Return `{"error":"Asset not found","code":"ASSET_NOT_FOUND"}`. |
 | 415 | Event request content type is unsupported. |
 | 422 | Active asset is ineligible for historical prices. Return `{"error":"Unsupported asset","code":"UNSUPPORTED_ASSET"}`. |
 | 500 | Unexpected failure uses the standard server error response. |
+
+For example, a request with `"period": "1M"` returns
+`{"error":"Unsupported period","field":"period"}`.
+
+### 15.5 Verify in Postman
+
+1. Before testing against Neon, apply the existing achievement catalog seed.
+   See the [database seed procedure](database.md#21-users-and-progression).
+   Start the backend and set `baseUrl` to its URL in Postman.
+2. Register a fresh account and log in. Save the returned access token as
+   `accessToken`. Set Bearer Token authentication to `{{accessToken}}` on all
+   three requests.
+3. Send `GET {{baseUrl}}/profile` and `GET {{baseUrl}}/achievements`. Before
+   creating a simulation, expect zero XP, level 1, and 14 locked achievements
+   in code order with the standard seed.
+4. Select a USD NASDAQ or NYSE stock ID from `GET {{baseUrl}}/assets` and save
+   it as `assetId`. Send `POST {{baseUrl}}/progression/events` with raw JSON
+   and `Content-Type: application/json`.
+
+   ```json
+   {"type":"ASSET_HISTORY_VIEWED","assetId":"{{assetId}}","period":"1Y"}
+   ```
+
+5. Expect `200 OK`, one `LONG_VIEW` unlock, and a 20 XP increase. Repeat the
+   request and confirm an empty `newlyUnlockedAchievements` array and unchanged
+   XP. Check the profile and catalog again for the stored unlock.
+6. Change the period to `1M` for `400`, send a nonexistent asset UUID for
+   `404 ASSET_NOT_FOUND`, and set the content type to `text/plain` for `415`.
+   An active ineligible asset returns `422 UNSUPPORTED_ASSET` if one is available
+   in the test database. Remove the Bearer token to verify `401` on each route.
+   Check `Cache-Control: no-store` on each response.

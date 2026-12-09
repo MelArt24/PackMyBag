@@ -164,7 +164,7 @@ The Android app will report a one-year chart view after displaying nonempty
 history. The server validates asset eligibility and relies on the client to
 report actual viewing. Transient diversification or return thresholds may be
 missed if no successful evaluation observes them while they hold. See the
-[planned profile and progression API](api.md#15-profile-and-progression-planned).
+[profile and progression API](api.md#15-profile-and-progression).
 
 ## 6. Simulation Lifecycle
 
