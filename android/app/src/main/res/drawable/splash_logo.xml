@@ -1,16 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="192dp"
-        android:height="192dp"
-        android:left="48dp"
-        android:top="48dp"
-        android:right="48dp"
-        android:bottom="48dp"
-        android:gravity="center">
-        <bitmap
-            android:src="@drawable/test_icon"
-            android:gravity="fill"
-            android:filter="true" />
-    </item>
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="500"
+    android:viewportHeight="500">
+    <group
+        android:pivotX="250"
+        android:pivotY="250"
+        android:scaleX="0.65"
+        android:scaleY="0.65">
+        <path
+            android:pathData="M187.5,141.66666 V112.5
+                              C187.5,95.8333 195.83333,87.5 212.49998,87.5
+                              H287.5
+                              C304.16666,87.5 312.5,95.8333 312.5,112.5
+                              V141.66666"
+            android:strokeColor="#FF34D399"
+            android:strokeLineCap="square"
+            android:strokeWidth="25" />
+        <path
+            android:fillColor="#FF34D399"
+            android:pathData="M79.166664,141.66666 H420.8333 V412.49997 H79.166664 Z" />
+        <path
+            android:pathData="M179.16666,350 V204.16666 H254.16666
+                              C301.3889,204.16666 325,222.22223 325,258.33331
+                              C325,294.44443 301.3889,312.5 254.16666,312.5
+                              H179.16666"
+            android:strokeColor="#FF101010"
+            android:strokeLineJoin="round"
+            android:strokeWidth="37.5" />
+    </group>
+</vector>
