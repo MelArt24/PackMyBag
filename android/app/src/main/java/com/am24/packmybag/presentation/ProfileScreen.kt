@@ -151,14 +151,7 @@ internal fun ProfileScreen(
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.progression_total_xp, level.totalXp))
-                Text(stringResource(R.string.progression_level_xp, level.xpIntoLevel, level.xpRequiredForLevel))
-                Text(stringResource(R.string.progression_xp_remaining, level.xpToNextLevel, level.level + 1))
-                Text(stringResource(R.string.progression_achievement_counts, level.unlockedAchievements, level.totalAchievements))
-            }
         }
-        ProgressionStatus(progression.refreshing, progression.profileProblem, onRefreshProgression)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 stringResource(R.string.profile_total_assets),
