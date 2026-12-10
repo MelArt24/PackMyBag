@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -101,7 +102,7 @@ private fun AchievementCard(achievement: Achievement) {
         achievementColor(achievement.unlockedColor)?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
     } else unlockedGrey
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().height(320.dp),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (achievement.isUnlocked) Color(0xFF17231E) else Color(0xFF1B1E23)
@@ -148,13 +149,13 @@ private fun AchievementCard(achievement: Achievement) {
             Text(
                 achievement.name,
                 fontFamily = CodaFontFamily,
-                fontSize = 20.sp,
+                fontSize = 18.sp,
                 lineHeight = 24.sp,
                 textAlign = TextAlign.Center,
             )
             Text(
                 achievement.description,
-                fontSize = 13.sp,
+                fontSize = 12.sp,
                 lineHeight = 19.sp,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
